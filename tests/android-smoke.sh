@@ -5,7 +5,7 @@ APK="${1:-build/arena-fps-debug.apk}"
 PKG=com.arenafps.harborshift
 mkdir -p build/evidence
 adb shell getprop ro.kernel.qemu | tr -d '\r' | grep -qx 1
-adb shell wm size 540x960
+adb shell wm size 720x1280
 adb logcat -c
 adb install --no-streaming -r "$APK"
 adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1

@@ -15,3 +15,4 @@ https://grab3d.com/models/characters/female-soldier/
 https://grab3d.com/models/characters/cyberpunk-character/
 Character meshes reduced and pose animations adapted in Blender.
 Poly Haven Short Bricks Floor: https://polyhaven.com/a/short_bricks_floor (CC0).
+Desert Rock Arch: https://grab3d.com/models/nature/desert-rock-arch/ (CC0).

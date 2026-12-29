@@ -6,7 +6,7 @@ const PALE := Color("#e8f3ee")
 const NAVY := Color("#203442")
 const METAL := Color("#52636a")
 const SPOTS_A := [Vector3(-2.9,0.12,8), Vector3(0,0.12,9), Vector3(2.9,0.12,8)]
-const SPOTS_B := [Vector3(-4.3,0.12,-8.7), Vector3(0,0.12,-8.5), Vector3(4.3,0.12,-8.7)]
+const SPOTS_B := [Vector3(-4.0,0.12,-7.2), Vector3(0,0.12,-7.4), Vector3(4.1,0.12,-7.1)]
 const ROUND_TIME := 300.0
 const HILL_LIMIT := 150
 const HILL_RADIUS := 3.5
@@ -209,8 +209,8 @@ func create_world() -> void:
 	sky.sky_material = skymat
 	e.sky = sky
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color("#bed4ea")
-	e.ambient_light_energy = 0.56
+	e.ambient_light_color = Color("#d3d9d6")
+	e.ambient_light_energy = 0.66
 	e.fog_enabled = true
 	e.fog_density = 0.0025
 	e.fog_light_color = Color("#d6c6b5")
@@ -219,12 +219,12 @@ func create_world() -> void:
 	add_child(world)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-43,-40,0)
-	sun.light_energy = 1.12
+	sun.light_energy = .83
 	sun.light_color = Color("#fff1d2")
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 36.0
-	sun.shadow_bias = .055
-	sun.shadow_normal_bias = .75
+	sun.shadow_bias = .17
+	sun.shadow_normal_bias = 1.45
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	sun.directional_shadow_blend_splits=true
 	sun.shadow_blur=1.6
@@ -233,8 +233,8 @@ func create_world() -> void:
 
 func make_objective() -> void:
 	var torus := TorusMesh.new()
-	torus.inner_radius = HILL_RADIUS-.065
-	torus.outer_radius = HILL_RADIUS+.065
+	torus.inner_radius = HILL_RADIUS-.035
+	torus.outer_radius = HILL_RADIUS+.035
 	torus.rings = 64
 	torus.ring_segments = 8
 	capture_ring = mesh(self,torus,HILL_POS+Vector3.UP*.045,PALE)
@@ -367,13 +367,14 @@ func make_fighter(a: CharacterBody3D, team: int) -> void:
 	emitter.scale = Vector3(.70,.70,.70)
 	var tag := Label3D.new()
 	tag.name="TeamTag"
-	tag.text = ("СОЮЗНИК" if team==0 else "ПРОТИВНИК") + "\n◆"
-	tag.font_size=23
+	a.set_meta("callsign",["ТЕРРА","ВЕКТОР","БЛИК","РАДА","КОБАЛЬТ","ПУЛЬС"][actors.size()-1])
+	tag.text = "▼"
+	tag.font_size=24
 	tag.outline_size=5
 	tag.modulate = team_color
 	tag.pixel_size = 0.0032
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	tag.position.y = 2.10
+	tag.position.y = 2.03
 	a.add_child(tag)
 
 func make_weapon() -> void:
@@ -657,7 +658,8 @@ func bot_tick(a: CharacterBody3D,delta: float) -> void:
 		delay = rng.randf_range(0.65,1.25)
 	a.set_meta("delay",delay)
 	var tag := a.get_node("TeamTag") as Label3D
-	tag.text = ("%s\n%d / %d" % ["СОЮЗНИК" if int(a.get_meta("team"))==0 else "ПРОТИВНИК",int(a.get_meta("health")),int(a.get_meta("armor"))])
+	tag.text = "%s\n▼" % a.get_meta("callsign")
+	if int(a.get_meta("health"))<100: tag.text = "%s  %d\n▼" % [a.get_meta("callsign"),int(a.get_meta("health"))]
 	var model := a.get_node("Fighter") as Node3D
 	var animator := model.get_meta("animator",null) as AnimationPlayer
 	if animator:

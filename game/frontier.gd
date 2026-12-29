@@ -4,6 +4,7 @@ extends "res://game/art.gd"
 var library: Node3D
 var modules := {}
 var frontier_mats := {}
+var plaza_mats := {}
 const TIMBER := Color("#73503b")
 const TRIM := Color("#9a6946")
 const GREEN := Color("#7d9d86")
@@ -244,7 +245,7 @@ func plaza_asset(id: String,pos: Vector3,angle: float,scale_: float) -> Node3D:
 	root.scale=Vector3.ONE*scale_
 	for child in root.find_children("*","MeshInstance3D",true,false):
 		var mi:=child as MeshInstance3D
-		if mi.mesh!=null and id!="covered-wagon":
+		if mi.mesh!=null and id!="covered-wagon" and id!="desert-rock-arch":
 			var body:=StaticBody3D.new()
 			arena.add_child(body)
 			body.collision_layer=1
@@ -256,7 +257,42 @@ func plaza_asset(id: String,pos: Vector3,angle: float,scale_: float) -> Node3D:
 		for i in range(mi.mesh.get_surface_count()):
 			var mat:=mi.mesh.surface_get_material(i) as StandardMaterial3D
 			if mat:
-				mat.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+				var key:=str(mat.get_instance_id())
+				if plaza_mats.has(key):
+					mi.set_surface_override_material(i,plaza_mats[key])
+					continue
+				var own:=mat.duplicate() as StandardMaterial3D
+				own.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+				var name_:String=mat.resource_name.to_lower()
+				# Grounded western art direction: replace the source kit's pastel
+				# palette with aged timber and weathered paints.
+				if "facade_boards" in name_:
+					own.albedo_texture=load("res://assets/frontier_blue.jpg" if id=="saloon" or id=="western-hotel" else "res://assets/frontier_wood.jpg")
+					own.albedo_color=Color("#b3b0a1") if id=="saloon" else (Color("#b2a1a0") if id=="western-hotel" else Color("#be9a6f"))
+					own.uv1_triplanar=true
+					own.uv1_world_triplanar=true
+					own.uv1_scale=Vector3.ONE*.62
+					own.normal_enabled=true
+					own.normal_texture=load("res://assets/frontier_wood_n.jpg")
+					own.normal_scale=.45
+				elif "trim" in name_ or "reveal" in name_:
+					own.albedo_color=Color("#9a7958")
+					own.albedo_texture=load("res://assets/frontier_wood.jpg")
+					own.uv1_triplanar=true
+					own.uv1_world_triplanar=true
+					own.uv1_scale=Vector3.ONE*.85
+				elif "side_boards" in name_:
+					own.albedo_color=Color("#b49b80")
+				elif "glass" in name_:
+					own.albedo_color=Color("#516168")
+					own.roughness=.38
+				elif "body_pbr" in name_:
+					own.albedo_color=Color("#beb09b")
+				else:
+					own.albedo_color=own.albedo_color*Color("#c8b7a3")
+				own.roughness=maxf(.6,own.roughness)
+				plaza_mats[key]=own
+				mi.set_surface_override_material(i,own)
 	return root
 
 func ground_plane(p:Vector3,w:float,d:float,asset:String,repeat:Vector2,tint:Color) -> void:
@@ -284,12 +320,19 @@ func setup_world() -> void:
 	# Road: separate true UV-mapped paved patches, worn sandstone and masonry.
 	collision(Vector3(0,-.25,0),Vector3(44,.5,39))
 	ground_plane(Vector3(0,0,0),44,39,"frontier_sand",Vector2(12,11),Color("#edd5b3"))
-	ground_plane(Vector3(0,.012,8),10.4,11.0,"plaza_bricks",Vector2(5.2,5.5),Color("#cba58c"))
+	ground_plane(Vector3(0,.012,5.0),11.4,17.0,"plaza_bricks",Vector2(5.7,8.5),Color("#d4b8aa"))
 	ground_plane(Vector3(-5.4,.013,-.6),4.4,10.5,"plaza_bricks",Vector2(2.2,5.3),Color("#cba58c"))
 	ground_plane(Vector3(6.6,.013,-4.0),5.0,12.0,"plaza_bricks",Vector2(2.5,6),Color("#cba58c"))
 	ground_plane(Vector3(0,.012,-11),13,6,"plaza_bricks",Vector2(6.5,3),Color("#cba58c"))
 	# Focal saloon, comparable to the concept composition. North face of square.
-	plaza_asset("saloon",Vector3(0,0,-13.8),0,.87)
+	plaza_asset("saloon",Vector3(2.5,0,-13.8),0,.92)
+	# Original brand sign and practical glow give the saloon a warm focal point.
+	timber(arena,Vector3(2.5,6.9,-9.02),Vector3(4.65,.85,.18),Color("#6c4734"),Vector3.ZERO,"dark")
+	timber(arena,Vector3(2.5,7.35,-8.92),Vector3(4.8,.12,.19),Color("#b59469"),Vector3.ZERO,"wood")
+	timber(arena,Vector3(2.5,6.46,-8.92),Vector3(4.8,.12,.19),Color("#b59469"),Vector3.ZERO,"wood")
+	label(Vector3(2.5,6.86,-8.90),0,"COPPER LANTERN",Color("#e9c68a"),83)
+	light(Vector3(-2.9,2.4,-9.1),1.25,4.0)
+	light(Vector3(2.9,2.4,-9.1),1.25,4.0)
 	# Asymmetric street frontage, diverse architectural silhouettes.
 	plaza_asset("western-hotel",Vector3(13.3,0,-5),-90,.84)
 	plaza_asset("general-store",Vector3(-13.1,0,7.8),90,.84)
@@ -300,8 +343,12 @@ func setup_world() -> void:
 	across(-1,1.6,"000",Color("#587d88"),"COPPER LANTERN",true)
 	interior(-1)
 	# A solid covered wagon and nearby freight offset the center, leaving both routes open.
-	plaza_asset("covered-wagon",Vector3(4.4,0,.2),-22,.85)
-	collision(Vector3(4.4,1.3,.2),Vector3(1.75,2.6,3.4),Vector3(0,-22,0))
+	plaza_asset("covered-wagon",Vector3(-4.4,0,.2),18,.88)
+	# Freight and a barrel stack add the intended foreground silhouette.
+	piece("047",Vector3(-4.7,0,3.8),18)
+	collision(Vector3(-4.7,.65,3.8),Vector3(1.35,1.30,1.2))
+	piece("048",Vector3(-5.4,.36,3.4),15)
+	collision(Vector3(-4.4,1.3,.2),Vector3(1.75,2.6,3.4),Vector3(0,18,0))
 	for data in [[Vector3(-4.2,0,-1.9),"060",15],[Vector3(-5.8,0,4.0),"047",60],[Vector3(5.9,0,5.2),"043",90],[Vector3(3.2,0,-4.8),"048",0],[Vector3(-2.2,0,-7.2),"050",20]]:
 		piece(data[1],data[0],float(data[2]))
 		collision(data[0]+Vector3.UP*.48,Vector3(1.25,1.0,1.15))
@@ -313,7 +360,27 @@ func setup_world() -> void:
 	piece("058",Vector3(-10,0,-21.5),0,Vector3(1.6,1.6,1.6))
 	piece("059",Vector3(10,0,-21.5),180,Vector3(1.6,1.6,1.6))
 	piece("056",Vector3(16,0,-22.0),0)
+	# Small dry grass clusters join rough paving to props without affecting traversal.
+	var grass_mat:=StandardMaterial3D.new()
+	grass_mat.albedo_color=Color("#b2a05f")
+	grass_mat.cull_mode=BaseMaterial3D.CULL_DISABLED
+	grass_mat.roughness=1.0
+	var tufts:=SurfaceTool.new()
+	tufts.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for cluster in [Vector3(-4.5,0,2.8),Vector3(4.2,0,2.0),Vector3(-6.3,0,4.8),Vector3(6.7,0,-5),Vector3(-5.3,0,-6),Vector3(5.8,0,5.5)]:
+		for k in range(15):
+			var angle:=float(k)*2.399
+			var p:Vector3=cluster+Vector3(cos(angle)*.18,.025,sin(angle)*.18)
+			var side:=Vector3(cos(angle)*.025,0,sin(angle)*.025)
+			tufts.add_vertex(p-side);tufts.add_vertex(p+side);tufts.add_vertex(p+Vector3(cos(angle)*.13,.14+float(k%4)*.06,sin(angle)*.13))
+	tufts.generate_normals()
+	var grass:=MeshInstance3D.new()
+	grass.mesh=tufts.commit()
+	grass.material_override=grass_mat
+	arena.add_child(grass)
 	flags()
+	plaza_asset("desert-rock-arch",Vector3(-10,0,-33),-12,3.0)
+	plaza_asset("desert-rock-arch",Vector3(25,0,-41),40,2.7)
 	for i in range(10):
 		var k:=float(i)
 		var n:MeshInstance3D=arena.ball(arena,Vector3(-34+k*8,1.0,-37),Vector3(16,8+sin(k*3)*4,9),Color("#bc8976"))
