@@ -9,7 +9,7 @@ def mat(name,c,rough,metal=0):
     return m
 dark=mat('Graphite polymer',(.032,.046,.054),.59,.05)
 gray=mat('Anodized titanium',(.22,.29,.31),.48,.55)
-gold=mat('Amber enamel',(.64,.36,.065),.50,.25)
+gold=mat('Amber enamel',(.32,.23,.09),.50,.25)
 cyan=mat('Cool indicator',(.025,.54,.66),.31,.1)
 rubber=mat('Textured grip',(.014,.019,.023),.88)
 steel=mat('Machined highlight',(.34,.41,.42),.34,.65)
@@ -30,10 +30,10 @@ def ell(n,pos,dim,m,rot=(0,0,0)):
     for p in o.data.polygons:p.use_smooth=True
     return finish(o,n,m)
 # Blender forward -Y, translated to Godot +Z; game rotates by PI.
-box('Long sculpted receiver',(0,-.08,0),(.19,.62,.22),dark,.03)
-box('Upper contrasting shell',(0,-.1,.07),(.20,.49,.115),gold,.02)
-box('Rear shoulder shell',(0,.22,-.045),(.18,.18,.18),gray,.017)
-box('Rear padded grip',(0,.292,-.055),(.15,.024,.20),rubber,.008)
+box('Long sculpted receiver',(0,-.08,0),(.175,.62,.205),dark,.03)
+box('Upper contrasting shell',(0,-.1,.07),(.18,.49,.098),gold,.02)
+box('Rear shoulder shell',(0,.22,-.045),(.135,.115,.145),gray,.017)
+box('Rear padded grip',(0,.292,-.055),(.115,.018,.155),rubber,.008)
 for s in [-1,1]:
     box('Inlaid metal cheek',(s*.103,-.057,.022),(.028,.343,.077),gray,.01)
     box('Recessed panel',(s*.123,-.12,.025),(.011,.17,.039),dark,.005)

@@ -43,6 +43,8 @@ func _draw() -> void:
 		label_at("Коснись экрана для старта",Vector2(56,s.y*.62+117),18,DIM)
 		label_at("OFFLINE BUILD  /  v0.2",Vector2(56,s.y-33),15,DIM)
 		# location and mode tag
+		card(Rect2(s.x-310,24,280,56),BG)
+		label_at("ОПЕРАТИВНИК  /  07",Vector2(s.x-285,59),19,LIGHT)
 		card(Rect2(s.x-270,s.y-83,240,53),BG)
 		label_at("ПОРТОВЫЙ КВАРТАЛ",Vector2(s.x-252,s.y-50),18,LIGHT)
 		return

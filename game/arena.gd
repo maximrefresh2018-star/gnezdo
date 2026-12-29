@@ -131,12 +131,32 @@ func make_sign(parent: Node3D,pos: Vector3,title: String,color: Color,scale_px :
 
 func container(pos: Vector3, color: Color, width := 5.2, depth := 2.4) -> void:
 	var n := solid(pos,Vector3(width,2.7,depth),color)
-	for i in range(9):
-		box(n,Vector3(-width/2+0.25+i*(width-0.5)/8,0,depth/2+0.025),Vector3(0.085,2.42,0.08),color.darkened(0.28))
+	art.textured(art.mesh_on(n),"plaster",color.darkened(.05),.75)
 	for side in [-1,1]:
-		box(n,Vector3(0,1.31,side*(depth/2+0.04)),Vector3(width+0.06,0.13,0.13),color.darkened(0.32))
-		box(n,Vector3(0,-1.30,side*(depth/2+0.04)),Vector3(width+0.06,0.13,0.13),color.darkened(0.32))
-	make_sign(n,Vector3(0,0.45,depth/2+0.085),"HARBOR • 07",PALE,46)
+		for i in range(13):
+			var x := -width/2+0.20+i*(width-0.4)/12
+			box(n,Vector3(x,0,side*(depth/2+.033)),Vector3(.10,2.40,.11),color.darkened(.29))
+			box(n,Vector3(x+.06,0,side*(depth/2+.018)),Vector3(.022,2.40,.045),color.lightened(.14))
+		for y in [-1.29,1.29]:
+			box(n,Vector3(0,y,side*(depth/2+0.055)),Vector3(width+.08,.14,.17),color.darkened(.36))
+			box(n,Vector3(0,y+.045,side*(depth/2+.15)),Vector3(width+.08,.033,.025),color.lightened(.15))
+		for x in [-width/2+.05,width/2-.05]:
+			box(n,Vector3(x,0,side*(depth/2+.06)),Vector3(.18,2.67,.17),color.darkened(.38))
+	for side in [-1,1]:
+		box(n,Vector3(side*(width/2+.035),0,0),Vector3(.08,2.42,depth-.20),color.darkened(.18))
+		for z in [-depth*.27,0.0,depth*.27]:
+			box(n,Vector3(side*(width/2+.089),0,z),Vector3(.12,2.24,.09),METAL)
+			for y in [-.94,.97]:
+				box(n,Vector3(side*(width/2+.12),y,z),Vector3(.15,.16,.13),NAVY)
+		for y in [-.2,.1]:
+			box(n,Vector3(side*(width/2+.12),y,depth*.18),Vector3(.16,.06,.36),METAL)
+	var sign := Label3D.new()
+	sign.text = "PORTO 07"
+	sign.modulate = Color("#eadfc9")
+	sign.pixel_size = .006
+	sign.font_size = 34
+	n.add_child(sign)
+	sign.position = Vector3(0,.63,depth/2+.10)
 
 func building(x: float,z: float,color: Color) -> void:
 	var n := solid(Vector3(x,3.8,z),Vector3(6,7.6,9),color)
@@ -165,18 +185,21 @@ func create_world() -> void:
 	e.sky = sky
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color("#cee4ee")
-	e.ambient_light_energy = 0.50
+	e.ambient_light_energy = 0.42
 	world.environment = e
 	add_child(world)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-53,-32,0)
-	sun.light_energy = 0.95
+	sun.light_energy = 0.77
 	sun.light_color = Color("#fff1d2")
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 55.0
+	sun.directional_shadow_max_distance = 37.0
+	sun.shadow_bias = .18
+	sun.shadow_normal_bias = 2.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	add_child(sun)
 	var ground := solid(Vector3(0,-0.24,0),Vector3(36,0.48,34),Color("#c1b6a2"))
-	art.textured(art.mesh_on(ground),"pavers",Color.WHITE,0.48)
+	art.textured(art.mesh_on(ground),"pavers",Color("#b3aa99"),0.40)
 	for x in [-18.0,18.0]:
 		var wall := solid(Vector3(x,1.20,0),Vector3(0.5,2.4,34),Color("#b5a990"))
 		art.stone_wall(wall,Vector3(.5,2.4,34))
@@ -184,10 +207,10 @@ func create_world() -> void:
 		var wall := solid(Vector3(0,1.20,z),Vector3(36,2.4,0.5),Color("#b5a990"))
 		art.stone_wall(wall,Vector3(36,2.4,.5))
 	# Docks with an unobstructed central avenue plus three flanking lanes.
-	container(Vector3(-8,1.35,0),Color("#d58756"),6.2,3.0)
-	container(Vector3(8,1.35,0),Color("#2a8496"),6.2,3.0)
-	container(Vector3(-9,1.35,8),Color("#dbbd75"),4.4,2.5)
-	container(Vector3(9,1.35,-8),Color("#bd7758"),4.4,2.5)
+	container(Vector3(-8,1.35,0),Color("#aa7750"),6.2,3.0)
+	container(Vector3(8,1.35,0),Color("#427c83"),6.2,3.0)
+	container(Vector3(-9,1.35,8),Color("#b59a62"),4.4,2.5)
+	container(Vector3(9,1.35,-8),Color("#a36d53"),4.4,2.5)
 	for p in [Vector3(-3.9,0.65,2.5),Vector3(3.9,0.65,-2.5),Vector3(-13,0.65,-5),Vector3(13,0.65,5)]:
 		var n := solid(p,Vector3(1.65,1.3,1.65),Color("#ae966f"))
 		art.crate(n,Vector3(1.65,1.3,1.65))
@@ -274,18 +297,18 @@ func make_fighter(a: CharacterBody3D, team: int) -> void:
 func make_weapon() -> void:
 	gun = Node3D.new()
 	camera.add_child(gun)
-	gun.position = Vector3(0.31,-0.32,-0.62)
+	gun.position = Vector3(0.35,-0.39,-0.67)
 	var emitter := (load("res://assets/pulse_emitter.glb") as PackedScene).instantiate() as Node3D
 	gun.add_child(emitter)
 	emitter.rotation.y = PI
-	emitter.position = Vector3(0,0,-.10)
-	emitter.scale = Vector3(1.02,1.02,1.02)
-	# Sleeves and gloves fill the peripheral silhouette while preserving sight picture.
-	ball(gun,Vector3(.095,-.19,.25),Vector3(.18,.22,.52),Color("#324853"))
-	ball(gun,Vector3(-.045,-.20,-.26),Vector3(.16,.18,.32),Color("#324853"))
-	ball(gun,Vector3(.01,-.16,.045),Vector3(.105,.139,.17),Color("#1b252b"))
-	ball(gun,Vector3(-.04,-.11,-.26),Vector3(.15,.105,.17),Color("#1b252b"))
-	flash = ball(gun,Vector3(0,0.03,-0.67),Vector3(0.36,0.27,0.42),Color("#fff0ad"))
+	emitter.position = Vector3(0,0,-.08)
+	emitter.scale = Vector3(.88,.88,.88)
+	var arms := (load("res://assets/view_arms.glb") as PackedScene).instantiate() as Node3D
+	gun.add_child(arms)
+	arms.rotation.y = PI
+	arms.position = emitter.position
+	arms.scale = emitter.scale
+	flash = ball(gun,Vector3(0,0.03,-0.59),Vector3(0.26,0.20,0.30),Color("#fff0ad"))
 	flash.material_override = flash.material_override.duplicate()
 	var fm := flash.material_override as StandardMaterial3D
 	fm.emission_enabled = true
@@ -295,8 +318,20 @@ func make_weapon() -> void:
 func make_lobby_display() -> void:
 	lobby_figure = Node3D.new()
 	camera.add_child(lobby_figure)
-	lobby_figure.position = Vector3(1.65,-1.47,-2.75)
-	lobby_figure.rotation.y = -0.22
+	lobby_figure.position = Vector3(1.30,-1.11,-1.83)
+	lobby_figure.rotation.y = -0.15
+	var base := CylinderMesh.new()
+	base.top_radius = .44
+	base.bottom_radius = .53
+	base.height = .46
+	base.radial_segments = 24
+	mesh(lobby_figure,base,Vector3(0,-.235,0),Color("#354d53"))
+	var trim := CylinderMesh.new()
+	trim.top_radius = .46
+	trim.bottom_radius = .46
+	trim.height = .05
+	trim.radial_segments = 24
+	mesh(lobby_figure,trim,Vector3(0,-.045,0),Color("#76a1a5"))
 	var figure: Node3D = (load("res://assets/operative.glb") as PackedScene).instantiate()
 	lobby_figure.add_child(figure)
 	var animator := figure.find_child("AnimationPlayer",true,false) as AnimationPlayer
@@ -472,7 +507,7 @@ func _physics_process(delta: float) -> void:
 	fire_flash = maxf(0, fire_flash-delta)
 	fire_left = maxf(0, fire_left-delta)
 	flash.visible = fire_flash>0
-	gun.position.z = lerpf(gun.position.z,-0.55 if fire_flash>0 else -0.62,delta*20)
+	gun.position.z = lerpf(gun.position.z,-0.60 if fire_flash>0 else -0.67,delta*20)
 	if reload_left > 0:
 		reload_left -= delta
 		gun.rotation.z = sin(clampf(reload_left,0,1)*PI)*0.48

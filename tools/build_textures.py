@@ -15,15 +15,15 @@ def grain(im,strength=11):
             pix[x,y]=tuple(max(0,min(255,c+b)) for c in pix[x,y])
     return im
 # tile stone pavement, subtly weathered joints
-im=Image.new('RGB',(N,N),(91,91,88));d=ImageDraw.Draw(im)
+im=Image.new('RGB',(N,N),(134,127,116));d=ImageDraw.Draw(im)
 w,h=128,64
 for y in range(-1,9):
     for x in range(-1,5):
         a=x*w+(w//2 if y%2 else 0);b=y*h
-        col=tuple(int(c+random.randint(-15,15)) for c in (187,180,165))
-        d.rounded_rectangle((a+2,b+2,a+w-3,b+h-3),radius=6,fill=col,outline=(143,140,130),width=2)
-        d.line((a+6,b+4,a+w-7,b+4),fill=(215,209,196),width=2)
-        d.line((a+w-5,b+9,a+w-5,b+h-9),fill=(147,145,137),width=2)
+        col=tuple(int(c+random.randint(-15,15)) for c in (163,154,139))
+        d.rounded_rectangle((a+2,b+2,a+w-3,b+h-3),radius=6,fill=col,outline=(148,140,126),width=2)
+        d.line((a+6,b+4,a+w-7,b+4),fill=(181,173,158),width=2)
+        d.line((a+w-5,b+9,a+w-5,b+h-9),fill=(151,144,133),width=2)
 im=grain(im,9);im.save(out/'pavers.jpg',quality=84,optimize=True)
 # plaster tile w/ subtle grain and fine old surface cracks
 im=Image.new('RGB',(N,N),(225,215,196));d=ImageDraw.Draw(im)

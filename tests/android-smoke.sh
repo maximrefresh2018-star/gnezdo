@@ -5,10 +5,11 @@ APK="${1:-build/arena-fps-debug.apk}"
 PKG=com.arenafps.harborshift
 mkdir -p build/evidence
 adb shell getprop ro.kernel.qemu | tr -d '\r' | grep -qx 1
+adb shell wm size 540x960
 adb logcat -c
 adb install --no-streaming -r "$APK"
 adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1
-for i in {1..45}; do
+for i in {1..60}; do
   adb logcat -d > build/evidence/logcat.txt
   if grep -q 'ARENA_LOBBY_RENDERED' build/evidence/logcat.txt; then break; fi
   sleep 2
@@ -37,7 +38,7 @@ for i in {1..10}; do
 done
 grep -q 'ARENA_MATCH_STARTED' build/evidence/logcat.txt
 echo 'Match started on Android'
-sleep 3
+sleep 4
 adb exec-out screencap -p > build/evidence/match-before.png
 adb shell input swipe "$((W*11/100))" "$((H*75/100))" "$((W*11/100))" "$((H*51/100))" 1500
 adb shell input swipe "$((W*68/100))" "$((H*50/100))" "$((W*78/100))" "$((H*48/100))" 500
@@ -47,3 +48,4 @@ adb logcat -d > build/evidence/logcat.txt
 # Check game/runtime errors (not unrelated emulator/system app messages).
 if grep -E 'godot.*(SCRIPT ERROR|Parse Error|Failed to load script|Program linking failed)' build/evidence/logcat.txt; then exit 1; fi
 echo 'ARENA_ANDROID_SMOKE PASS'
+

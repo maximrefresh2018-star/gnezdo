@@ -21,7 +21,7 @@ func textured(n: MeshInstance3D, tex_name: String, tint: Color, repetition := 0.
 		m.uv1_triplanar = true
 		m.uv1_world_triplanar = true
 		m.uv1_scale = Vector3.ONE*repetition
-		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 		mats[key] = m
 	n.material_override = mats[key]
 func mesh_on(body: Node3D) -> MeshInstance3D:
@@ -142,6 +142,16 @@ func crate(body: Node3D,sz: Vector3) -> void:
 			b(body,Vector3(0,h*(sz.y/2-.07),s*(sz.z/2+.026)),Vector3(sz.x,.12,.09),DARK)
 		b(body,Vector3(0,0,s*(sz.z/2+.046)),Vector3(sz.x*.95,.105,.07),DARK,Vector3(0,0,s*35))
 	b(body,Vector3(0,sz.y/2+.026,0),Vector3(sz.x+.04,.07,sz.z+.04),STONE.darkened(.20))
+func cypress(parent: Node3D,p: Vector3,height: float) -> void:
+	var trunk := CylinderMesh.new()
+	trunk.top_radius=.09;trunk.bottom_radius=.14;trunk.height=height*.55;trunk.radial_segments=9
+	arena.mesh(parent,trunk,p+Vector3(0,height*.27,0),Color("#715844"))
+	# Layer varied foliage clusters for a natural silhouette without many polygons.
+	for i in range(7):
+		var k: float = float(i)/6.0
+		var radius: float = lerpf(1.25,.25,k)
+		var offset := Vector3(sin(i*2.7)*.15,height*(.46+k*.48),cos(i*2.6)*.13)
+		arena.ball(parent,p+offset,Vector3(radius,height*.38,radius*.90),Color("#566f3a").lightened(.05*(i%3)))
 func finish_world() -> void:
 	# Two opposing streets behind solid boundary; facades face player camera across the courtyard.
 	facade(Vector3(-12,0,-18.0),7.8,7.0,4.7,0,Color("#d6aa83"),Color("#3a6e5c"),true)
@@ -153,6 +163,8 @@ func finish_world() -> void:
 		facade(Vector3(18.4,0,-11.8+i*11.7),10.6,6.3+((i+1)%2)*1.5,4.7,-90,Color("#a8b8b1").darkened(i*.03),Color("#5d6460"),i==1)
 	facade(Vector3(-8.5,0,18.3),12.5,6.6,4.5,180,Color("#c8ab8b"),Color("#65735e"))
 	facade(Vector3(8.5,0,18.3),12.5,8.0,4.5,180,Color("#c08c74"),Color("#53736b"))
+	for p in [Vector3(-15,0,-15.9),Vector3(-11,0,-16.0),Vector3(14,0,-16.0),Vector3(16,0,10.5),Vector3(-16,0,2.7)]:
+		cypress(arena,p,4.2 if p.x>0 else 5.0)
 	# Stone portal and banners on north wall, decorative and out of traffic.
 	var n := Node3D.new(); arena.add_child(n); n.position=Vector3(0,0,-16.70)
 	b(n,Vector3(0,1.21,.06),Vector3(3.8,2.42,.12),Color("#57656a"))
