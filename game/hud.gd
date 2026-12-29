@@ -5,14 +5,20 @@ const DIM := Color("#b7c8ce")
 const BLUE := Color("#3dcee6")
 const ORANGE := Color("#ff975d")
 const BG := Color(0.025,0.07,0.10,0.84)
+const SPORT_FONT := preload("res://assets/hud-bold-italic.ttf")
 func _process(_delta: float) -> void:
 	queue_redraw()
 func label_at(t: String,p: Vector2,px:int=24,col:Color=LIGHT) -> void:
-	draw_string(ThemeDB.fallback_font,p,t,HORIZONTAL_ALIGNMENT_LEFT,-1,px,col)
+	var font: Font = SPORT_FONT if px>=24 else ThemeDB.fallback_font
+	draw_string(font,p+Vector2(1.6,2.4),t,HORIZONTAL_ALIGNMENT_LEFT,-1,px,Color(.02,.025,.035,.68))
+	draw_string(font,p,t,HORIZONTAL_ALIGNMENT_LEFT,-1,px,col)
 func central(t:String,y:float,px:int,col:Color=LIGHT) -> void:
-	var w := ThemeDB.fallback_font.get_string_size(t,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x
+	var font: Font = SPORT_FONT if px>=24 else ThemeDB.fallback_font
+	var w := font.get_string_size(t,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x
 	label_at(t,Vector2((size.x-w)/2,y),px,col)
 func card(r: Rect2,c: Color=BG,cut: float=12.0) -> void:
+	if r.size.x<1 or r.size.y<1: return
+	cut=minf(cut,minf(r.size.x,r.size.y)*.45)
 	var p := r.position
 	var q := r.end
 	draw_colored_polygon(PackedVector2Array([p+Vector2(cut,0),Vector2(q.x-cut,p.y),Vector2(q.x,p.y+cut),q+Vector2(-cut,0),Vector2(p.x+cut,q.y),Vector2(p.x,q.y-cut),p+Vector2(0,cut)]),c)
@@ -41,7 +47,7 @@ func _draw() -> void:
 		card(Rect2(56,s.y*.62, s.x*.34,76),Color("#137f96"),14)
 		label_at("СЫГРАТЬ ЕЩЁ" if arena.finished else "НАЧАТЬ МАТЧ",Vector2(82,s.y*.62+49),30)
 		label_at("Коснись экрана для старта",Vector2(56,s.y*.62+117),18,DIM)
-		label_at("OFFLINE BUILD  /  v0.5.0",Vector2(56,s.y-33),15,DIM)
+		label_at("OFFLINE BUILD  /  v0.5.1",Vector2(56,s.y-33),15,DIM)
 		# location and mode tag
 		card(Rect2(s.x-310,24,280,56),BG)
 		label_at("ОПЕРАТИВНИК  /  07",Vector2(s.x-285,59),19,LIGHT)
@@ -50,12 +56,16 @@ func _draw() -> void:
 		return
 	# Spacious arcadish overlay: a real image, not a mockup. Bright white stats with compact shadows.
 	var secs := int(arena.remaining)
-	central("%02d:%02d" % [secs/60,secs%60],42,28)
-	draw_rect(Rect2(mid.x-188,57,376,6),Color(0,0,0,.32))
-	draw_rect(Rect2(mid.x-188,57,184*clampf(float(arena.score[0])/float(arena.HILL_LIMIT if arena.objective_mode else arena.SCORE_LIMIT),0,1),6),BLUE)
-	draw_rect(Rect2(mid.x+4,57,184*clampf(float(arena.score[1])/float(arena.HILL_LIMIT if arena.objective_mode else arena.SCORE_LIMIT),0,1),6),ORANGE)
-	label_at("%02d" % int(arena.score[0]),Vector2(mid.x-220,68),32)
-	label_at("%02d" % int(arena.score[1]),Vector2(mid.x+174,68),32)
+	# Floating original score strip with opposing color wedges.
+	card(Rect2(mid.x-260,12,520,50),Color(.035,.06,.10,.65),18)
+	card(Rect2(mid.x-164,20,88,31),Color("#159bc7"),8)
+	card(Rect2(mid.x+76,20,88,31),Color("#e17c39"),8)
+	card(Rect2(mid.x-72,12,144,50),Color(.02,.035,.06,.76),10)
+	central("%02d:%02d" % [secs/60,secs%60],48,32)
+	label_at("%02d" % int(arena.score[0]),Vector2(mid.x-236,47),34)
+	label_at("%02d" % int(arena.score[1]),Vector2(mid.x+178,47),34)
+	draw_rect(Rect2(mid.x-161,48,82*clampf(float(arena.score[0])/float(arena.HILL_LIMIT if arena.objective_mode else arena.SCORE_LIMIT),0,1),3),LIGHT)
+	draw_rect(Rect2(mid.x+79,48,82*clampf(float(arena.score[1])/float(arena.HILL_LIMIT if arena.objective_mode else arena.SCORE_LIMIT),0,1),3),LIGHT)
 	label_at("COPPER CROSSING",Vector2(27,35),19,LIGHT)
 	label_at("КОНТРОЛЬ ТОЧКИ / 3×3",Vector2(27,59),13,DIM)
 	if arena.objective_mode:
@@ -72,19 +82,25 @@ func _draw() -> void:
 			central(arena.feed,mid.y-94,19,color)
 	var hp := float(arena.player.get_meta("health",100))
 	var armor := float(arena.player.get_meta("armor",0))
-	var hpx:float=mid.x-260
-	draw_rect(Rect2(hpx-8,s.y-100,248,72),Color(.02,.015,.01,.23))
-	label_at("%03d" % int(hp),Vector2(hpx,s.y-55),48)
-	label_at("%02d" % int(armor),Vector2(hpx+124,s.y-55),46,Color("#efc75d"))
-	draw_rect(Rect2(hpx,s.y-43,230,9),Color(.02,.01,.008,.38))
-	draw_rect(Rect2(hpx,s.y-43,230*hp/100.0,9),Color("#ebf7e6") if hp>30 else ORANGE)
-	draw_rect(Rect2(hpx,s.y-30,230,5),Color(.02,.01,.008,.38))
-	draw_rect(Rect2(hpx,s.y-30,230*armor/arena.MAX_ARMOR,5),Color("#efc75d"))
-	var amx:float=mid.x+70
-	label_at("%02d/%02d" % [arena.ammo,arena.reserve],Vector2(amx,s.y-55),42)
-	draw_rect(Rect2(amx,s.y-43,185,9),Color(.02,.01,.008,.38))
-	draw_rect(Rect2(amx,s.y-43,185*float(arena.ammo)/float(arena.magazine_size()),9),Color("#f1e4c8"))
-	label_at("ИМПУЛЬС" if arena.weapon_slot==0 else "РАЗРЯД",Vector2(amx,s.y-18),13,DIM)
+	var hpx:float=mid.x-293
+	var hpy:float=s.y-84
+	card(Rect2(hpx-12,hpy-27,300,75),Color(.025,.025,.035,.48),12)
+	# Health icon, numerical status and armor below; both independent.
+	draw_rect(Rect2(hpx+3,hpy-17,8,24),LIGHT)
+	draw_rect(Rect2(hpx-5,hpy-9,24,8),LIGHT)
+	label_at("%03d" % int(hp),Vector2(hpx+36,hpy+3),32)
+	draw_rect(Rect2(hpx+109,hpy-17,164,16),Color(.02,.01,.008,.38))
+	card(Rect2(hpx+109,hpy-17,164*hp/100.0,16),Color("#efcf62") if hp>30 else ORANGE,3)
+	var sp:=Vector2(hpx+6,hpy+17)
+	draw_colored_polygon(PackedVector2Array([sp+Vector2(-12,-7),sp+Vector2(12,-7),sp+Vector2(10,9),sp+Vector2(0,16),sp+Vector2(-10,9)]),LIGHT)
+	label_at("%02d" % int(armor),Vector2(hpx+36,hpy+36),30,Color("#efc75d"))
+	draw_rect(Rect2(hpx+109,hpy+15,164,12),Color(.02,.01,.008,.38))
+	card(Rect2(hpx+109,hpy+15,164*armor/arena.MAX_ARMOR,12),Color("#dca943"),3)
+	var amx:float=mid.x+73
+	card(Rect2(amx-15,s.y-100,220,72),Color(.025,.025,.035,.49),12)
+	label_at("%02d/%02d" % [arena.ammo,arena.reserve],Vector2(amx,s.y-55),39)
+	draw_rect(Rect2(amx,s.y-44,185,7),Color(.02,.01,.008,.38))
+	draw_rect(Rect2(amx,s.y-44,185*float(arena.ammo)/float(arena.magazine_size()),7),Color("#f1e4c8"))
 	var c := mid
 	for d in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:
 		draw_line(c+d*5,c+d*16,LIGHT,2,true)
@@ -115,11 +131,9 @@ func _draw() -> void:
 	draw_colored_polygon(PackedVector2Array([swap_p+Vector2(20,-15),swap_p+Vector2(28,-8),swap_p+Vector2(20,-1)]),LIGHT)
 	draw_colored_polygon(PackedVector2Array([swap_p+Vector2(-20,1),swap_p+Vector2(-28,8),swap_p+Vector2(-20,15)]),LIGHT)
 	var shoot_p := Vector2(s.x-100,s.y-100)
-	outline_ring(shoot_p,58,Color(.9,.98,1,.74))
-	draw_arc(shoot_p,43,0,TAU,32,Color(.86,.95,1,.28),2,true)
-	for d in [Vector2.UP,Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT]:
-		draw_line(shoot_p+d*13,shoot_p+d*25,LIGHT,2.5,true)
-	draw_circle(shoot_p,4,LIGHT)
+	outline_ring(shoot_p,58,Color(.9,.98,1,.62))
+	var zig:=PackedVector2Array([shoot_p+Vector2(-24,-27),shoot_p+Vector2(16,-27),shoot_p+Vector2(-2,-4),shoot_p+Vector2(24,-4),shoot_p+Vector2(-16,31),shoot_p+Vector2(-7,7),shoot_p+Vector2(-27,7)])
+	draw_colored_polygon(zig,LIGHT)
 	var reload_p := Vector2(s.x-230,s.y-85)
 	outline_ring(reload_p,44,Color(.9,.96,1,.60))
 	draw_arc(reload_p,20,.35,TAU-.35,32,LIGHT,3,true)
