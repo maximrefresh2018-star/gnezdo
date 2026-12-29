@@ -2,8 +2,8 @@ extends Control
 var arena: Node3D
 const LIGHT := Color("#edf8fc")
 const DIM := Color("#b7c8ce")
-const BLUE := Color("#3dcee6")
-const ORANGE := Color("#ff975d")
+const BLUE := Color("#41c7ec")
+const ORANGE := Color("#ff9a4e")
 const BG := Color(0.025,0.07,0.10,0.84)
 const SPORT_FONT := preload("res://assets/hud-bold-italic.ttf")
 var menu_buttons: Dictionary = {}
@@ -17,7 +17,10 @@ func _process(_delta: float) -> void:
 
 func button(id: String, r: Rect2, title: String, chosen:=false, px:=22) -> void:
 	menu_buttons[id]=r
-	card(r,Color("#157e94") if chosen else Color(.09,.17,.22,.93),10)
+	card(Rect2(r.position+Vector2(2,3),r.size),Color(.01,.02,.025,.66),10)
+	card(r,Color("#116f87") if chosen else Color(.075,.135,.17,.96),10)
+	draw_line(r.position+Vector2(14,2),Vector2(r.end.x-14,r.position.y+2),Color(.64,.83,.88,.25) if chosen else Color(.44,.55,.57,.16),1.5,true)
+	if chosen: draw_rect(Rect2(r.position+Vector2(5,11),Vector2(3,r.size.y-22)),BLUE)
 	var font: Font = SPORT_FONT if px>=24 else ThemeDB.fallback_font
 	var w:=font.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x
 	label_at(title,Vector2(r.position.x+(r.size.x-w)*.5,r.position.y+r.size.y*.5+px*.35),px,LIGHT)
@@ -34,24 +37,30 @@ func render_menu() -> void:
 	var s:=size
 	draw_rect(Rect2(Vector2.ZERO,s),Color(.015,.03,.044,.26))
 	if arena.menu_page=="main":
-		draw_rect(Rect2(0,0,s.x*.44,s.y),Color(.02,.055,.075,.94))
-		draw_rect(Rect2(30,46,5,62),BLUE)
+		draw_rect(Rect2(0,0,s.x*.44,s.y),Color(.014,.036,.053,.94))
+		draw_colored_polygon(PackedVector2Array([Vector2(0,0),Vector2(s.x*.43,0),Vector2(s.x*.18,s.y),Vector2(0,s.y)]),Color(.04,.10,.14,.42))
+		draw_rect(Rect2(30,46,5,62),ORANGE)
 		label_at("ARENA",Vector2(52,106),70)
-		label_at("COPPER CROSSING",Vector2(56,147),31,BLUE)
-		label_at("ЛОКАЛЬНЫЙ МАТЧ  •  4 × 4",Vector2(56,194),19,DIM)
+		label_at("COPPER CROSSING",Vector2(56,147),31,ORANGE)
+		label_at("ОФЛАЙН • КОМАНДНЫЙ МАТЧ",Vector2(56,194),18,DIM)
 		draw_line(Vector2(56,216),Vector2(s.x*.39,216),Color(.34,.55,.59,.65),2)
-		label_at("КОНТРОЛЬ ТОЧКИ",Vector2(56,263),24)
-		label_at("МЕДНЫЙ ПЕРЕВАЛ",Vector2(56,296),19,DIM)
+		card(Rect2(56,233,s.x*.34,90),Color(.06,.13,.17,.84),12)
+		draw_arc(Vector2(86,276),18,0,TAU,32,BLUE,3,true)
+		label_at("A",Vector2(79,284),23,BLUE)
+		label_at("КОНТРОЛЬ ТОЧКИ",Vector2(118,269),23)
+		label_at("4 × 4  •  МЕДНЫЙ ПЕРЕВАЛ",Vector2(118,299),16,DIM)
 		if arena.finished:
 			var title: String="ПОБЕДА" if arena.score[0]>arena.score[1] else ("НИЧЬЯ" if arena.score[0]==arena.score[1] else "ПОРАЖЕНИЕ")
-			label_at(title+"   "+str(arena.score[0])+" : "+str(arena.score[1]),Vector2(56,345),26)
+			label_at(title+"   "+str(arena.score[0])+" : "+str(arena.score[1]),Vector2(56,354),26)
+			var acc:=roundi(100.0*float(arena.shots_hit)/maxf(1,arena.shots_fired))
+			label_at("УСТРАНЕНИЯ %d   /   ВОЗРОЖДЕНИЯ %d   /   ТОЧНОСТЬ %d%%"%[arena.player_elims,arena.player_deaths,acc],Vector2(56,389),14,DIM)
 		button("play",Rect2(56,s.y*.59,s.x*.34,65),"НАЧАТЬ МАТЧ",true,27)
 		button("arsenal",Rect2(56,s.y*.70,s.x*.34,58),"ОРУЖЕЙНАЯ",false,23)
 		button("settings",Rect2(56,s.y*.80,s.x*.34,58),"НАСТРОЙКИ",false,23)
 		card(Rect2(s.x-310,24,280,56),BG)
 		label_at("ОПЕРАТИВНИК  /  07",Vector2(s.x-285,59),19)
 		label_at(arena.WEAPON_NAMES[arena.selected_weapon],Vector2(s.x*.57,s.y-48),24)
-		label_at("OFFLINE BUILD  /  v0.6.4",Vector2(56,s.y-28),15,DIM)
+		label_at("OFFLINE BUILD  /  v0.7.0",Vector2(56,s.y-28),15,DIM)
 	elif arena.menu_page=="arsenal":
 		draw_rect(Rect2(0,0,s.x*.52,s.y),Color(.02,.055,.075,.96))
 		label_at("ОРУЖЕЙНАЯ",Vector2(40,70),38)
@@ -70,7 +79,15 @@ func render_menu() -> void:
 		label_at(arena.WEAPON_NAMES[arena.selected_weapon],Vector2(s.x*.57,77),30)
 		label_at("МАГАЗИН  %d   /   ЗАПАС  %d"%[arena.MAGAZINES[arena.selected_weapon],arena.RESERVES[arena.selected_weapon]],Vector2(s.x*.57,105),17,DIM)
 		card(Rect2(s.x*.56,s.y-95,s.x*.40,65),BG)
-		label_at("ОФЛАЙН • КАСТОМИЗАЦИЯ",Vector2(s.x*.58,s.y-54),17,DIM)
+		label_at("ПОВЕРНИ МОДЕЛЬ ПАЛЬЦЕМ",Vector2(s.x*.58,s.y-54),17,DIM)
+		var xx:=s.x*.57
+		var yy:=s.y-174
+		for stat in range(3):
+			var names:=["МОЩНОСТЬ","ТЕМП","ЁМКОСТЬ"]
+			var vals: Array[float]=[float(arena.DAMAGE[arena.selected_weapon])/65.0,clampf(.18/float(arena.CADENCE[arena.selected_weapon]),.15,1.0),float(arena.MAGAZINES[arena.selected_weapon])/40.0]
+			label_at(names[stat],Vector2(xx,yy+20*stat),15,LIGHT)
+			draw_rect(Rect2(xx+130,yy-11+20*stat,s.x*.20,7),Color(.03,.07,.09,.75))
+			draw_rect(Rect2(xx+130,yy-11+20*stat,s.x*.20*vals[stat],7),BLUE)
 	elif arena.menu_page=="settings":
 		draw_rect(Rect2(Vector2.ZERO,s),Color(.012,.036,.055,.93))
 		label_at("НАСТРОЙКИ",Vector2(50,74),42)
@@ -87,7 +104,13 @@ func render_menu() -> void:
 		button("auto",Rect2(s.x*.69,404,s.x*.25,56),"ВКЛ" if arena.auto_fire else "ВЫКЛ",arena.auto_fire,22)
 		label_at("СЧЁТЧИК FPS",Vector2(50,513),22)
 		button("fps",Rect2(s.x*.69,477,s.x*.25,56),"ВКЛ" if arena.show_fps else "ВЫКЛ",arena.show_fps,22)
-		label_at("Изменения сохраняются на устройстве",Vector2(50,s.y-102),18,DIM)
+		label_at("ИГРОВЫЕ ЭФФЕКТЫ",Vector2(50,566),18)
+		button("volume_minus",Rect2(s.x*.28,538,48,42),"−",false,24)
+		label_at("%d%%"%int(round(arena.audio_volume*100)),Vector2(s.x*.34,565),21)
+		button("volume_plus",Rect2(s.x*.42,538,48,42),"+",false,24)
+		label_at("ПОМОЩЬ ПРИЦЕЛА",Vector2(s.x*.52,566),18)
+		button("assist",Rect2(s.x*.79,538,s.x*.15,42),"ВКЛ" if arena.aim_assist else "ВЫКЛ",arena.aim_assist,18)
+		label_at("Изменения сохраняются на устройстве",Vector2(50,s.y-102),16,DIM)
 		button("back",Rect2(50,s.y-75,310,55),"НАЗАД",true,22)
 		if not arena.paused:
 			button("benchmark",Rect2(s.x*.43,s.y-75,s.x*.44,55),"ТЕСТ FPS • 65 С",false,20)
@@ -116,8 +139,10 @@ func card(r: Rect2,c: Color=BG,cut: float=12.0) -> void:
 	var q := r.end
 	draw_colored_polygon(PackedVector2Array([p+Vector2(cut,0),Vector2(q.x-cut,p.y),Vector2(q.x,p.y+cut),q+Vector2(-cut,0),Vector2(p.x+cut,q.y),Vector2(p.x,q.y-cut),p+Vector2(0,cut)]),c)
 func outline_ring(p: Vector2,r: float,c: Color) -> void:
-	draw_circle(p,r,Color(.02,.07,.10,.46))
-	draw_arc(p,r,0,TAU,48,c,2.4,true)
+	draw_circle(p+Vector2(0,2),r+1,Color(.012,.026,.037,.24))
+	draw_circle(p,r,Color(.016,.039,.055,.34))
+	draw_arc(p,r,0,TAU,48,c,1.65,true)
+	draw_arc(p,r-5,PI*1.12,PI*1.76,18,Color(.87,.97,1,.11),1.2,true)
 func _draw() -> void:
 	if arena == null or arena.player == null:
 		return
@@ -127,104 +152,135 @@ func _draw() -> void:
 		render_menu()
 		return
 	menu_buttons.clear()
-	# Spacious arcadish overlay: a real image, not a mockup. Bright white stats with compact shadows.
-	var secs := int(arena.remaining)
-	# Floating original score strip with opposing color wedges.
-	card(Rect2(mid.x-260,12,520,50),Color(.035,.06,.10,.65),18)
-	card(Rect2(mid.x-164,20,88,31),Color("#159bc7"),8)
-	card(Rect2(mid.x+76,20,88,31),Color("#e17c39"),8)
-	card(Rect2(mid.x-72,12,144,50),Color(.02,.035,.06,.76),10)
-	central("%02d:%02d" % [secs/60,secs%60],48,32)
-	label_at("%02d" % int(arena.score[0]),Vector2(mid.x-236,47),34)
-	label_at("%02d" % int(arena.score[1]),Vector2(mid.x+178,47),34)
-	draw_rect(Rect2(mid.x-161,48,82*clampf(float(arena.score[0])/float(arena.HILL_LIMIT if arena.objective_mode else arena.SCORE_LIMIT),0,1),3),LIGHT)
-	draw_rect(Rect2(mid.x+79,48,82*clampf(float(arena.score[1])/float(arena.HILL_LIMIT if arena.objective_mode else arena.SCORE_LIMIT),0,1),3),LIGHT)
-	card(Rect2(18,16,50,45),BG,8)
+	# Original competitive HUD with an unobstructed view of the actual arena.
+	var secs:=int(arena.remaining)
+	var score_limit:=float(arena.HILL_LIMIT if arena.objective_mode else arena.SCORE_LIMIT)
+	var strip:=Rect2(mid.x-237,10,474,46)
+	card(strip,Color(.037,.067,.108,.72),16)
+	card(Rect2(mid.x-66,10,132,46),Color(.022,.035,.060,.84),10)
+	var blue_width:=69.0+66.0*clampf(float(arena.score[0])/score_limit,0,1)
+	var orange_width:=69.0+66.0*clampf(float(arena.score[1])/score_limit,0,1)
+	draw_colored_polygon(PackedVector2Array([Vector2(mid.x-72-blue_width,18),Vector2(mid.x-78,18),Vector2(mid.x-68,44),Vector2(mid.x-62-blue_width,44)]),Color("#24b6db"))
+	draw_colored_polygon(PackedVector2Array([Vector2(mid.x+78,18),Vector2(mid.x+72+orange_width,18),Vector2(mid.x+62+orange_width,44),Vector2(mid.x+68,44)]),Color("#f08b3f"))
+	central("%02d:%02d"%[secs/60,secs%60],43,30)
+	label_at("%02d"%int(arena.score[0]),Vector2(mid.x-225,42),31)
+	label_at("%02d"%int(arena.score[1]),Vector2(mid.x+188,42),31)
+	# Compact pause button and location with measured, not fictitious, FPS.
+	var pause_p:=Vector2(47,44)
+	outline_ring(pause_p,32,Color(.85,.94,1,.55))
 	for i in range(3):
-		draw_line(Vector2(30,29+i*10),Vector2(56,29+i*10),LIGHT,3,true)
-	label_at("COPPER CROSSING",Vector2(82,34),17,LIGHT)
-	label_at("4×4",Vector2(82,56),13,DIM)
-	if arena.show_fps: label_at("FPS —" if arena.fps<0 else "%d FPS" % int(arena.fps),Vector2(27,82),16,DIM if arena.fps<0 else (BLUE if arena.fps>=55 else ORANGE))
+		draw_line(pause_p+Vector2(-13,-9+i*9),pause_p+Vector2(13,-9+i*9),LIGHT,3,true)
+	label_at("COPPER CROSSING",Vector2(89,31),17,LIGHT)
+	label_at("4×4 • ОФЛАЙН",Vector2(89,52),12,DIM)
+	if arena.show_fps: label_at("FPS —" if arena.fps<0 else "%d FPS"%int(arena.fps),Vector2(89,73),14,DIM if arena.fps<0 else (BLUE if arena.fps>=55 else ORANGE))
 	if arena.benchmark_active:
-		card(Rect2(27,100,230,38),BG,8)
-		label_at("ТЕСТ FPS • %d С"%ceili(maxf(0,65.0-arena.benchmark_seconds)),Vector2(39,125),16,BLUE)
-	label_at(arena.WEAPON_NAMES[arena.weapon_slot],Vector2(mid.x+73,s.y-104),13,DIM)
+		card(Rect2(20,88,215,32),BG,8)
+		label_at("ТЕСТ FPS • %d С"%ceili(maxf(0,65.0-arena.benchmark_seconds)),Vector2(31,110),15,BLUE)
 	if arena.objective_mode:
-		var color: Color = arena.capture_color()
-		var status := "СПОРНАЯ ТОЧКА" if arena.capture_contested else ("УДЕРЖИВАЙТЕ" if arena.capture_owner==0 else "ЗАХВАТИТЕ")
-		draw_circle(Vector2(mid.x,93),19,Color(.02,.04,.05,.68))
-		draw_arc(Vector2(mid.x,93),19,0,TAU,32,color,3,true)
-		central("A",101,22,color)
-		central(status,128,15,color)
-		draw_rect(Rect2(mid.x-48,134,96,4),Color(.02,.03,.04,.6))
-		if absf(arena.capture_progress)>.001:
-			draw_rect(Rect2(mid.x-48,134,96*absf(arena.capture_progress),4),color)
+		var color:Color=arena.capture_color()
+		var status: String="СПОРНАЯ ТОЧКА" if arena.capture_contested else ("УДЕРЖИВАЙТЕ" if arena.capture_owner==0 else "ЗАХВАТИТЕ")
+		var point:=Vector2(mid.x,84)
+		draw_circle(point,21,Color(.027,.051,.068,.62))
+		draw_arc(point,21,0,TAU,36,Color(.78,.89,.93,.35),2,true)
+		draw_arc(point,20,-PI*.5,-PI*.5+TAU*maxf(.08,absf(arena.capture_progress)),36,color,3.8,true)
+		central("A",91,22,LIGHT)
+		central(status,122,15,color)
 		if arena.feed_time>0:
-			central(arena.feed,mid.y-94,19,color)
-	var hp := float(arena.player.get_meta("health",100))
-	var armor := float(arena.player.get_meta("armor",0))
-	var hpx:float=mid.x-293
-	var hpy:float=s.y-84
-	card(Rect2(hpx-12,hpy-27,300,75),Color(.025,.025,.035,.48),12)
-	# Health icon, numerical status and armor below; both independent.
-	draw_rect(Rect2(hpx+3,hpy-17,8,24),LIGHT)
-	draw_rect(Rect2(hpx-5,hpy-9,24,8),LIGHT)
-	label_at("%03d" % int(hp),Vector2(hpx+36,hpy+3),32)
-	draw_rect(Rect2(hpx+109,hpy-17,164,16),Color(.02,.01,.008,.38))
-	card(Rect2(hpx+109,hpy-17,164*hp/100.0,16),Color("#efcf62") if hp>30 else ORANGE,3)
-	var sp:=Vector2(hpx+6,hpy+17)
-	draw_colored_polygon(PackedVector2Array([sp+Vector2(-12,-7),sp+Vector2(12,-7),sp+Vector2(10,9),sp+Vector2(0,16),sp+Vector2(-10,9)]),LIGHT)
-	label_at("%02d" % int(armor),Vector2(hpx+36,hpy+36),30,Color("#efc75d"))
-	draw_rect(Rect2(hpx+109,hpy+15,164,12),Color(.02,.01,.008,.38))
-	card(Rect2(hpx+109,hpy+15,164*armor/arena.MAX_ARMOR,12),Color("#dca943"),3)
-	var amx:float=mid.x+73
-	card(Rect2(amx-15,s.y-100,220,72),Color(.025,.025,.035,.49),12)
-	label_at("%02d/%02d" % [arena.ammo,arena.reserve],Vector2(amx,s.y-55),39)
-	draw_rect(Rect2(amx,s.y-44,185,7),Color(.02,.01,.008,.38))
-	draw_rect(Rect2(amx,s.y-44,185*float(arena.ammo)/float(arena.magazine_size()),7),Color("#f1e4c8"))
-	var c := mid
+			central(arena.feed,mid.y-92,18,color)
+	var hp:=float(arena.player.get_meta("health",100))
+	var armor:=float(arena.player.get_meta("armor",0))
+	# Slim, independent health/armor tracks, sharing the target's bottom layout.
+	var hpx:float=mid.x-235
+	var hpy:float=s.y-57
+	card(Rect2(hpx-15,hpy-30,310,64),Color(.018,.034,.045,.58),9)
+	draw_rect(Rect2(hpx+1,hpy-23,7,23),LIGHT)
+	draw_rect(Rect2(hpx-7,hpy-15,23,7),LIGHT)
+	label_at(str(int(hp*10)),Vector2(hpx+25,hpy-3),26)
+	var bar_x:=hpx+103
+	card(Rect2(bar_x,hpy-22,176,12),Color(.06,.05,.04,.65),3)
+	card(Rect2(bar_x,hpy-22,176*hp/100.0,12),Color("#f3d567") if hp>30 else ORANGE,3)
+	var sp:=Vector2(hpx+4,hpy+12)
+	draw_colored_polygon(PackedVector2Array([sp+Vector2(-11,-9),sp+Vector2(11,-9),sp+Vector2(9,7),sp+Vector2(0,13),sp+Vector2(-9,7)]),LIGHT)
+	label_at(str(int(armor*10)),Vector2(hpx+25,hpy+24),24,Color("#f1cf6b"))
+	card(Rect2(bar_x,hpy+10,176,10),Color(.06,.05,.04,.65),3)
+	card(Rect2(bar_x,hpy+10,176*armor/arena.MAX_ARMOR,10),Color("#e2b64b"),3)
+	# Ammunition in a narrow lower-right module, clear of the main view.
+	var amx:float=mid.x+115
+	card(Rect2(amx-15,s.y-75,190,47),Color(.018,.034,.045,.62),10)
+	for i in range(3):
+		var x:=amx+6+i*7
+		draw_colored_polygon(PackedVector2Array([Vector2(x-2,s.y-57),Vector2(x+2,s.y-63),Vector2(x+5,s.y-57),Vector2(x+5,s.y-43),Vector2(x-2,s.y-43)]),LIGHT)
+	label_at("%02d / %02d"%[arena.ammo,arena.reserve],Vector2(amx+32,s.y-42),32)
+	label_at(arena.WEAPON_NAMES[arena.weapon_slot],Vector2(amx-2,s.y-82),12,DIM)
+	var c:=mid
+	var gap:=5.0 if arena.aim_down else 6.5
 	for d in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:
-		draw_line(c+d*5,c+d*16,LIGHT,2,true)
-	draw_circle(c,1.4,LIGHT)
-	var joy: Vector2 = arena.move_origin if arena.move_id>=0 else Vector2(135,s.y-184)
-	var knob: Vector2 = joy+(arena.move_now-joy).limit_length(64) if arena.move_id>=0 else joy
-	outline_ring(joy,83,Color(.85,.96,1,.22))
-	draw_circle(knob,35,Color(.98,.98,.98,.89))
-	draw_arc(knob,30,0,TAU,32,Color(.9,1,1,.5),1.5,true)
+		draw_line(c+d*gap,c+d*(gap+11),LIGHT,2.1,true)
+	draw_circle(c,1.25,LIGHT)
+	if arena.aim_down and arena.weapon_slot==2:
+		var scope_r:=s.y*.36
+		draw_arc(mid,scope_r,0,TAU,80,Color(.025,.038,.052,.90),7,true)
+		draw_arc(mid,scope_r-7,0,TAU,80,Color(.79,.92,.95,.40),1.5,true)
+	var joy:Vector2=arena.move_origin if arena.move_id>=0 else Vector2(135,s.y-184)
+	var knob:Vector2=joy+(arena.move_now-joy).limit_length(64) if arena.move_id>=0 else joy
+	outline_ring(joy,83,Color(.85,.96,1,.48))
+	for axis in [Vector2.UP,Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT]:
+		var ortho:Vector2=axis.orthogonal()
+		draw_colored_polygon(PackedVector2Array([joy+axis*71,joy+axis*58+ortho*7,joy+axis*58-ortho*7]),Color(.89,.97,1,.46))
+	draw_circle(knob,29,Color(.86,.95,1,.45))
+	draw_arc(knob,29,0,TAU,36,Color(.93,.99,1,.78),2,true)
 	if arena.hit_number_time>0:
-		central(str(arena.hit_number),mid.y-38-arena.hit_number_time*14,28,Color("#ffdd86"))
+		central(str(arena.hit_number*10),mid.y-38-arena.hit_number_time*14,28,Color("#ffdd86"))
+		for d in [Vector2(-1,-1),Vector2(1,-1),Vector2(-1,1),Vector2(1,1)]:
+			draw_line(c+d*12,c+d*18,Color("#ffe4a0"),2,true)
 	var med_p:=Vector2(s.x-100,150)
-	outline_ring(med_p,43,Color(.88,.96,1,.6))
-	draw_rect(Rect2(med_p-Vector2(7,22),Vector2(14,44)),LIGHT)
-	draw_rect(Rect2(med_p-Vector2(22,7),Vector2(44,14)),LIGHT)
-	label_at(str(arena.medkits),med_p+Vector2(-45,-42),24,LIGHT)
+	outline_ring(med_p,40,Color(.88,.96,1,.60))
+	var med_box:=Rect2(med_p-Vector2(18,18),Vector2(36,36))
+	card(med_box,Color(.90,.95,.95,.90),7)
+	draw_rect(Rect2(med_p-Vector2(4,13),Vector2(8,26)),Color("#28535e"))
+	draw_rect(Rect2(med_p-Vector2(13,4),Vector2(26,8)),Color("#28535e"))
+	label_at(str(arena.medkits),med_p+Vector2(-39,-38),23,LIGHT)
 	if arena.med_cooldown>0:
-		draw_arc(med_p,44,-PI/2,-PI/2+TAU*(1-arena.med_cooldown/5),40,Color("#f4cd67"),4,true)
+		draw_arc(med_p,42,-PI/2,-PI/2+TAU*(1-arena.med_cooldown/5),40,Color("#f4cd67"),3,true)
 	var aim_p:=Vector2(s.x-100,s.y-260)
 	outline_ring(aim_p,43,BLUE if arena.aim_down else Color(.9,.96,1,.60))
-	draw_arc(aim_p,20,0,TAU,32,LIGHT,3,true)
+	draw_arc(aim_p,19,0,TAU,32,LIGHT,2.8,true)
 	for axis in [Vector2.UP,Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT]:
-		draw_line(aim_p+axis*16,aim_p+axis*29,LIGHT,3,true)
+		draw_line(aim_p+axis*15,aim_p+axis*29,LIGHT,3,true)
+	draw_circle(aim_p,2.5,LIGHT)
 	var swap_p:=Vector2(s.x-230,s.y-245)
-	outline_ring(swap_p,40,Color(.9,.96,1,.60))
-	draw_line(swap_p+Vector2(-20,-8),swap_p+Vector2(20,-8),LIGHT,3,true)
-	draw_line(swap_p+Vector2(-20,8),swap_p+Vector2(20,8),LIGHT,3,true)
-	draw_colored_polygon(PackedVector2Array([swap_p+Vector2(20,-15),swap_p+Vector2(28,-8),swap_p+Vector2(20,-1)]),LIGHT)
-	draw_colored_polygon(PackedVector2Array([swap_p+Vector2(-20,1),swap_p+Vector2(-28,8),swap_p+Vector2(-20,15)]),LIGHT)
-	var shoot_p := Vector2(s.x-100,s.y-100)
-	outline_ring(shoot_p,58,Color(.9,.98,1,.62))
-	var zig:=PackedVector2Array([shoot_p+Vector2(-24,-27),shoot_p+Vector2(16,-27),shoot_p+Vector2(-2,-4),shoot_p+Vector2(24,-4),shoot_p+Vector2(-16,31),shoot_p+Vector2(-7,7),shoot_p+Vector2(-27,7)])
-	draw_colored_polygon(zig,LIGHT)
-	var reload_p := Vector2(s.x-230,s.y-85)
-	outline_ring(reload_p,44,Color(.9,.96,1,.60))
-	draw_arc(reload_p,20,.35,TAU-.35,32,LIGHT,3,true)
+	outline_ring(swap_p,38,Color(.9,.96,1,.57))
+	for i in [-1,1]:
+		var dy:=float(i)*9.0
+		draw_line(swap_p+Vector2(-18,dy),swap_p+Vector2(18,dy),LIGHT,3.1,true)
+		var tip:=swap_p+Vector2(21*i,dy)
+		draw_colored_polygon(PackedVector2Array([tip,tip+Vector2(-9*i,-6),tip+Vector2(-9*i,6)]),LIGHT)
+	var shoot_p:=Vector2(s.x-100,s.y-100)
+	outline_ring(shoot_p,58,BLUE if arena.trigger else Color(.9,.98,1,.65))
+	# A generic fictional energy burst pictogram rather than a weapon silhouette.
+	for i in range(3):
+		var off:=Vector2(-11+i*12,-8+i*12)
+		var d:=Vector2(1,-1).normalized()
+		var q:=d.orthogonal()
+		var p:=shoot_p+off
+		draw_colored_polygon(PackedVector2Array([p+d*25,p-d*2+q*7,p-d*19+q*4,p-d*10-q*4,p-d*3-q*7]),LIGHT)
+	var reload_p:=Vector2(s.x-230,s.y-85)
+	outline_ring(reload_p,42,Color(.9,.96,1,.60))
+	draw_arc(reload_p,18,.38,TAU-.4,32,LIGHT,3,true)
 	draw_colored_polygon(PackedVector2Array([reload_p+Vector2(14,-16),reload_p+Vector2(27,-16),reload_p+Vector2(20,-4)]),LIGHT)
-	card(Rect2(s.x-174,16,150,44))
-	label_at("АВТО "+("ВКЛ" if arena.auto_fire else "ВЫКЛ"),Vector2(s.x-160,44),18,BLUE if arena.auto_fire else DIM)
 	if arena.reload_left>0:
-		central("ПЕРЕЗАРЯДКА",mid.y+100,23)
-	if arena.hit_flash > 0:
-		draw_rect(Rect2(0,0,s.x,s.y),Color(.8,.1,.07,.08))
-		draw_arc(mid,155,PI*1.14,PI*1.86,40,Color(.95,.12,.08,.72),10,true)
-	if hp<=0:
+		draw_arc(reload_p,43,-PI/2,-PI/2+TAU*(1.0-clampf(arena.reload_left/float(arena.RELOADS[arena.weapon_slot]),0,1)),40,BLUE,3,true)
+		central("ПЕРЕЗАРЯДКА",mid.y+90,18)
+	card(Rect2(s.x-168,16,144,38),Color(.025,.061,.084,.65),9)
+	label_at("АВТО "+("ВКЛ" if arena.auto_fire else "ВЫКЛ"),Vector2(s.x-155,41),16,BLUE if arena.auto_fire else DIM)
+	if arena.hit_flash>0:
+		var strength:=clampf(arena.hit_flash/.29,0,1)
+		draw_rect(Rect2(0,0,s.x,s.y),Color(.8,.08,.04,.08*strength))
+		var angle:float=-PI*.5+arena.hit_direction
+		draw_arc(mid,150,angle-.55,angle+.55,32,Color(.98,.16,.09,.8*strength),9,true)
+	if arena.start_delay>0:
+		card(Rect2(mid.x-218,mid.y-94,436,152),Color(.018,.035,.060,.80),19)
+		central("МАТЧ НАЧНЁТСЯ ЧЕРЕЗ",mid.y-45,24,ORANGE)
+		central(str(ceili(arena.start_delay)),mid.y+36,80,LIGHT)
+	elif hp<=0:
 		central("ВОЗВРАЩЕНИЕ В БОЙ",mid.y,36)

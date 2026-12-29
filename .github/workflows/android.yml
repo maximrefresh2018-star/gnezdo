@@ -30,6 +30,15 @@ jobs:
           unzip -j templates.tpz 'templates/android_debug.apk' 'templates/android_release.apk' -d "$HOME/.local/share/godot/export_templates/4.8.stable"
       - name: Run game-logic and input tests
         run: bash tests/run-tests.sh
+      - name: Render actual game visual QA (software desktop)
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v xvfb-run >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y xvfb xauth
+          fi
+          bash tests/render-visual.sh
       - name: Configure SDK and export debug APK
         shell: bash
         run: |
@@ -98,6 +107,7 @@ jobs:
           path: |
             tests/*.log
             build/export.log
+            build/visual.log
             build/evidence/
           retention-days: 7
       - name: Upload verified APK

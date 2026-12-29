@@ -6,3 +6,10 @@ Original decorative game-space mesh designs and generated material maps, created
 Reproducible source: tools/build_emitters.py. Uses Blender and NumPy (not packaged in the game).
 Generated files are project artwork. Preview renders include existing view_arms.glb only for placement reference; it is not embedded in any emitter file.
 emitter_carbine_lod.glb is an original low-detail derivative of emitter_carbine.glb with a single baked albedo/AO atlas, generated using tools/frontier_bake.py. No external gun designs or protected game assets were used.
+
+Overnight art pass (v2): emitter_carbine_v2.glb, emitter_close_v2.glb,
+emitter_precision_v2.glb, emitter_support_v2.glb, view_arms_v2.glb.
+All visual surfaces, procedural pigment and textile patterns, paint wear, decorative props,
+organic glove and sleeve meshes were created specifically for Arena. No external models,
+third-party texture images, protected game assets or functional design data are included.
+Rebuild source: tools/refine_emitters.py (uses original tools/build_emitters.py helpers).

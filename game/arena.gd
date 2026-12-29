@@ -13,7 +13,7 @@ const CADENCE := [.18,.7,1.05,.11]
 const RELOADS := [1.1,1.4,1.5,1.8]
 const DAMAGE := [25.0,45.0,65.0,15.0]
 const WEAPON_NAMES := ["КАРАБИН","ШТУРМ","ТОЧНОСТЬ","ПОДДЕРЖКА"]
-const WEAPON_ASSETS := ["emitter_carbine","emitter_close","emitter_precision","emitter_support"]
+const WEAPON_ASSETS := ["emitter_carbine_v2","emitter_close_v2","emitter_precision_v2","emitter_support_v2"]
 const ROUND_TIME := 300.0
 const HILL_LIMIT := 150
 const HILL_RADIUS := 3.5
@@ -105,6 +105,32 @@ var sensitivity_multiplier := 1.0
 var graphics_mode := 0
 var show_fps := true
 var preview_emitter: Node3D
+var weapon_showcase: Node3D
+var inspection_model: Node3D
+var inspect_yaw := -1.12
+var inspect_id := -1
+var audio_volume := .8
+var audio_streams: Dictionary = {}
+var local_audio: Array[AudioStreamPlayer] = []
+var audio_cursor := 0
+var step_distance := 0.0
+var shot_kick := 0.0
+var look_sway := Vector2.ZERO
+var hit_direction := 0.0
+var aim_assist := true
+var assist_factor := 1.0
+var assist_timer := 0.0
+var outline_timer := 0.0
+var start_deadline := 0
+var start_delay := 0.0
+var player_elims := 0
+var player_deaths := 0
+var player_captures := 0
+var shots_fired := 0
+var shots_hit := 0
+var impact_pool: Array[MeshInstance3D] = []
+var impact_cursor := 0
+const SFX_KEYS := ["pulse","close","precision","support","reload","swap","contact","damage","confirm","heal"]
 var menu_dirty := true
 const SKIN_NAMES := ["ЗАВОДСКОЙ", "ЛАЗУРЬ", "ПЕСКИ", "ГРАФИТ"]
 const SKIN_TINTS := [Color("#de6a30"),Color("#3d9bb4"),Color("#b39d72"),Color("#4a505b")]
@@ -133,6 +159,8 @@ func _ready() -> void:
 		make_actor(1, false, p)
 	make_hud()
 	make_lobby_display()
+	setup_audio()
+	setup_impacts()
 	apply_graphics()
 	print("ARENA_SCENE_READY actors=",actors.size())
 	if DisplayServer.get_name() != "headless":
@@ -147,6 +175,12 @@ func _ready() -> void:
 		auto_fire = false
 		begin_round()
 		call_deferred("run_sim_test")
+	elif "--visual-test" in OS.get_cmdline_user_args():
+		self_test=true
+		audio_volume=0.0
+		graphics_mode=2
+		apply_graphics()
+		call_deferred("run_visual_test")
 
 func report_lobby_rendered() -> void:
 	for i in range(3):
@@ -264,8 +298,8 @@ func create_world() -> void:
 	if RenderingServer.get_current_rendering_method()=="mobile":
 		e.tonemap_mode=Environment.TONE_MAPPER_FILMIC
 		e.adjustment_enabled=true
-		e.adjustment_contrast=1.07
-		e.adjustment_saturation=1.11
+		e.adjustment_contrast=1.10
+		e.adjustment_saturation=1.14
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color("#d4d8df")
 	e.ambient_light_energy = 0.48
@@ -340,6 +374,7 @@ func update_objective(delta: float) -> void:
 		if is_equal_approx(capture_progress,goal) and capture_owner!=side:
 			capture_owner=side
 			score[side]+=5
+			if side==0 and alive(player) and Vector2(player.position.x,player.position.z).length()<=HILL_RADIUS: player_captures+=1
 			print("ARENA_CAPTURED team=",side)
 			capture_tick=0
 			feed = "ТОЧКА ЗАХВАЧЕНА" if side==0 else "ТОЧКА ПОТЕРЯНА"
@@ -377,6 +412,10 @@ func make_actor(team: int, is_player: bool, pos: Vector3) -> CharacterBody3D:
 	a.set_meta("steer_timer",0.0)
 	a.set_meta("steer_dir",Vector3.ZERO)
 	a.set_meta("anim_accum",0.0)
+	a.set_meta("stuck_time",0.0)
+	a.set_meta("shift_until",0.0)
+	a.set_meta("shift_next",rng.randf_range(1.0,2.4))
+	a.set_meta("shift_goal",pos)
 	a.set_meta("home",pos)
 	a.set_meta("delay",rng.randf_range(0.4,1.2))
 	a.set_meta("respawn",0.0)
@@ -419,6 +458,9 @@ func make_fighter(a: CharacterBody3D, team: int) -> void:
 	var outline:=ShaderMaterial.new()
 	outline.shader=preload("res://assets/team_outline.gdshader")
 	outline.set_shader_parameter("team_tint", team_color)
+	model.set_meta("team_outline",outline)
+	model.set_meta("rig_figure",figure)
+	model.set_meta("outline_enabled",not OS.has_feature("mobile"))
 	for child in figure.find_children("*","MeshInstance3D",true,false):
 		var mi:=child as MeshInstance3D
 		for surf in range(mi.mesh.get_surface_count()):
@@ -442,6 +484,15 @@ func make_fighter(a: CharacterBody3D, team: int) -> void:
 	emitter.position = Vector3(.11,1.24,-.36)
 	emitter.scale = Vector3(.70,.70,.70)
 	model.set_meta("prop_lod",emitter)
+	var bot_flash:=ball(model,Vector3(.11,1.27,-.81),Vector3(.11,.105,.17),Color("#ffe5a0"))
+	bot_flash.name="BotPulseFlash"
+	var bfm:=StandardMaterial3D.new()
+	bfm.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	bfm.albedo_color=Color("#ffe5a0")
+	bot_flash.material_override=bfm
+	bot_flash.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	bot_flash.hide()
+	a.set_meta("pulse_flash_left",0.0)
 	# A cheap grounded contact patch is used if adaptive rendering drops
 	# animated shadow casters; the character still has visible floor contact.
 	var contact_mesh:=PlaneMesh.new()
@@ -472,7 +523,7 @@ func make_fighter(a: CharacterBody3D, team: int) -> void:
 	a.add_child(tag)
 
 func load_preferences() -> void:
-	if "--self-test" in OS.get_cmdline_user_args() or "--sim-test" in OS.get_cmdline_user_args(): return
+	if "--self-test" in OS.get_cmdline_user_args() or "--sim-test" in OS.get_cmdline_user_args() or "--visual-test" in OS.get_cmdline_user_args(): return
 	var cfg := ConfigFile.new()
 	if cfg.load(PREF_FILE)!=OK: return
 	selected_weapon=clampi(int(cfg.get_value("loadout","weapon",0)),0,3)
@@ -481,6 +532,8 @@ func load_preferences() -> void:
 	auto_fire=bool(cfg.get_value("controls","auto_fire",true))
 	graphics_mode=clampi(int(cfg.get_value("graphics","mode",0)),0,2)
 	show_fps=bool(cfg.get_value("graphics","show_fps",true))
+	audio_volume=clampf(float(cfg.get_value("audio","volume",.8)),0.0,1.0)
+	aim_assist=bool(cfg.get_value("controls","aim_assist",true))
 	print("ARENA_PREFS_LOADED weapon=",selected_weapon," skin=",selected_skin[selected_weapon]," sensitivity=",sensitivity_multiplier)
 
 func save_preferences() -> void:
@@ -492,9 +545,121 @@ func save_preferences() -> void:
 	cfg.set_value("controls","auto_fire",auto_fire)
 	cfg.set_value("graphics","mode",graphics_mode)
 	cfg.set_value("graphics","show_fps",show_fps)
+	cfg.set_value("audio","volume",audio_volume)
+	cfg.set_value("controls","aim_assist",aim_assist)
 	var error := cfg.save(PREF_FILE)
 	if error!=OK: push_warning("Could not save arena preferences")
 	else: print("ARENA_PREFS_SAVED weapon=",selected_weapon," skin=",selected_skin[selected_weapon]," quality=",graphics_mode)
+
+func setup_impacts() -> void:
+	var shape:=SphereMesh.new()
+	shape.radius=.07
+	shape.height=.14
+	shape.radial_segments=6
+	shape.rings=3
+	var mat:=StandardMaterial3D.new()
+	mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color=Color("#ffe3a2")
+	for i in range(8):
+		var n:=MeshInstance3D.new()
+		n.mesh=shape
+		n.material_override=mat
+		n.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(n)
+		n.hide()
+		n.set_meta("life",0.0)
+		impact_pool.append(n)
+
+func impact_at(point:Vector3,normal:Vector3) -> void:
+	if impact_pool.is_empty():return
+	var n:=impact_pool[impact_cursor%impact_pool.size()]
+	impact_cursor+=1
+	n.position=point+normal*.05
+	n.scale=Vector3.ONE
+	n.set_meta("life",.13)
+	n.show()
+
+func update_impacts(delta:float) -> void:
+	for n in impact_pool:
+		if not n.visible: continue
+		var life:=float(n.get_meta("life",0.0))-delta
+		n.set_meta("life",life)
+		if life<=0:n.hide()
+		else:n.scale=Vector3.ONE*(.4+life/.13)
+
+func setup_audio() -> void:
+	for key in SFX_KEYS:
+		var file: String="res://assets/sfx/"+key+".wav"
+		if ResourceLoader.exists(file): audio_streams[key]=load(file)
+	if DisplayServer.get_name()=="headless": return
+	for i in range(6):
+		var player_audio:=AudioStreamPlayer.new()
+		add_child(player_audio)
+		local_audio.append(player_audio)
+	for a in actors:
+		if a==player: continue
+		var spatial:=AudioStreamPlayer3D.new()
+		spatial.position.y=1.2
+		spatial.max_distance=28.0
+		spatial.unit_size=2.0
+		a.add_child(spatial)
+		a.set_meta("pulse_audio",spatial)
+
+func sound_event(key: String, gain:=1.0, pitch_scale:=1.0) -> void:
+	if local_audio.is_empty() or audio_volume<=0.001 or not audio_streams.has(key): return
+	var p:=local_audio[audio_cursor%local_audio.size()]
+	audio_cursor+=1
+	p.stream=audio_streams[key]
+	p.volume_db=linear_to_db(maxf(.001,audio_volume*gain))
+	p.pitch_scale=pitch_scale
+	p.play()
+
+func bot_sound(a: CharacterBody3D) -> void:
+	if audio_volume<=.001 or not a.has_meta("pulse_audio") or not audio_streams.has("pulse"): return
+	var p:=a.get_meta("pulse_audio") as AudioStreamPlayer3D
+	if not is_instance_valid(p): return
+	p.stream=audio_streams["pulse"]
+	p.volume_db=linear_to_db(maxf(.001,audio_volume*.32))
+	p.pitch_scale=1.0
+	p.play()
+
+func refresh_outlines(delta: float) -> void:
+	outline_timer-=delta
+	if outline_timer>0: return
+	outline_timer=.3
+	for a in actors:
+		if a==player or not alive(a): continue
+		var f:=a.get_node_or_null("Fighter") as Node3D
+		if f==null or not f.has_meta("rig_figure"): continue
+		var show_outline:bool = a.position.distance_squared_to(player.position)<256 and (graphics_mode==2 or fps>=55.0)
+		var prev:bool=f.get_meta("outline_enabled",false)
+		if prev==show_outline: continue
+		f.set_meta("outline_enabled",show_outline)
+		var rig:Node3D=f.get_meta("rig_figure")
+		for c in rig.find_children("*","MeshInstance3D",true,false):
+			var m:=c as MeshInstance3D
+			for i in range(m.mesh.get_surface_count()):
+				var own:=m.get_active_material(i) as StandardMaterial3D
+				if own: own.next_pass=f.get_meta("team_outline") if show_outline else null
+
+func refresh_aim_assist(delta: float) -> void:
+	if not aim_assist:
+		assist_factor=1.0
+		return
+	assist_timer-=delta
+	if assist_timer>0:return
+	assist_timer=.12
+	var nearest:=INF
+	var mid:=get_viewport().get_visible_rect().size*.5
+	for candidate in actors:
+		if not alive(candidate) or candidate.get_meta("team")==0: continue
+		var point:Vector3=candidate.position+Vector3.UP*1.25
+		if camera.is_position_behind(point):continue
+		var d:=camera.unproject_position(point).distance_to(mid)
+		if d<90 and d<nearest:
+			var hit:=ray_hit(camera.global_position,point,player)
+			if hit.get("collider")==candidate: nearest=d
+	assist_factor=1.0 if nearest>=90 else lerpf(.67,1.0,nearest/90.0)
 
 func apply_graphics() -> void:
 	if OS.has_feature("mobile"):
@@ -519,7 +684,7 @@ func set_shadow_tier(tier: int) -> void:
 		if fig==null: continue
 		for child in fig.find_children("*","MeshInstance3D",true,false):
 			var mi:=child as MeshInstance3D
-			if mi.name=="GroundContact": continue
+			if mi.name=="GroundContact" or mi.name=="BotPulseFlash": continue
 			mi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow_tier==0 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var contact:=fig.get_node_or_null("GroundContact") as MeshInstance3D
 		if contact: contact.visible=shadow_tier>0
@@ -554,6 +719,34 @@ func refresh_preview() -> void:
 	preview_emitter.position=Vector3(0,1.29,.30)
 	preview_emitter.scale=Vector3.ONE*.65
 	tint_emitter(preview_emitter,selected_skin[selected_weapon])
+	if not is_instance_valid(weapon_showcase):
+		weapon_showcase=Node3D.new()
+		camera.add_child(weapon_showcase)
+		weapon_showcase.position=Vector3(.88,-.09,-1.82)
+		var light:=OmniLight3D.new()
+		light.omni_range=3.0
+		light.light_energy=1.25
+		light.light_color=Color("#eaf1ff")
+		weapon_showcase.add_child(light)
+		light.position=Vector3(-.6,.65,.6)
+	if is_instance_valid(inspection_model):
+		weapon_showcase.remove_child(inspection_model)
+		inspection_model.queue_free()
+	inspection_model=new_emitter(selected_weapon)
+	weapon_showcase.add_child(inspection_model)
+	inspection_model.scale=Vector3.ONE*1.12
+	inspection_model.rotation=Vector3(-.13,inspect_yaw,-.13)
+	tint_emitter(inspection_model,selected_skin[selected_weapon])
+	for c in inspection_model.find_children("*","MeshInstance3D",true,false):
+		(c as MeshInstance3D).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	refresh_menu_scene()
+
+func refresh_menu_scene() -> void:
+	if not is_instance_valid(lobby_figure) or not is_instance_valid(weapon_showcase):return
+	var inspection:=not active and menu_page=="arsenal"
+	weapon_showcase.visible=inspection
+	lobby_figure.visible=not active and not inspection
+	inspect_id=-1
 
 func menu_action(action: String) -> void:
 	if action.begins_with("weapon_"):
@@ -582,6 +775,11 @@ func menu_action(action: String) -> void:
 			"sensitivity_plus": sensitivity_multiplier=minf(2.0,sensitivity_multiplier+.1); save_preferences()
 			"auto": auto_fire=not auto_fire; save_preferences()
 			"fps": show_fps=not show_fps; save_preferences()
+			"volume_minus": audio_volume=maxf(0.0,audio_volume-.1); save_preferences()
+			"volume_plus": audio_volume=minf(1.0,audio_volume+.1); save_preferences()
+			"assist": aim_assist=not aim_assist; save_preferences()
+	refresh_menu_scene()
+	sound_event("confirm",.42)
 	menu_dirty=true
 	print("ARENA_MENU ",action)
 
@@ -599,6 +797,8 @@ func benchmark_summary(frames: Array[float]) -> Vector2:
 func start_benchmark() -> void:
 	if active: return
 	begin_round()
+	start_deadline=0
+	start_delay=0.0
 	benchmark_active=true
 	benchmark_previous_auto=auto_fire
 	auto_fire=true
@@ -689,7 +889,8 @@ func new_emitter(slot: int) -> Node3D:
 func make_weapon() -> void:
 	gun = Node3D.new()
 	camera.add_child(gun)
-	gun.position = Vector3(0.32,-0.31,-0.64)
+	gun.position = Vector3(.423,-.255,-.563)
+	gun.rotation.y = deg_to_rad(17.0)
 	for slot in range(MAGAZINES.size()):
 		var emitter := new_emitter(slot)
 		gun.add_child(emitter)
@@ -701,7 +902,7 @@ func make_weapon() -> void:
 		tint_emitter(emitter,selected_skin[slot])
 	weapon_model = weapons[0]
 	secondary_model = weapons[1]
-	var arms := (load("res://assets/view_arms.glb") as PackedScene).instantiate() as Node3D
+	var arms := (load("res://assets/view_arms_v2.glb") as PackedScene).instantiate() as Node3D
 	gun.add_child(arms)
 	arms.rotation.y = PI
 	arms.position = weapon_model.position
@@ -762,6 +963,13 @@ func make_hud() -> void:
 
 func begin_round() -> void:
 	score = [0,0]
+	player_elims=0
+	player_deaths=0
+	player_captures=0
+	shots_fired=0
+	shots_hit=0
+	start_deadline=0 if self_test or DisplayServer.get_name()=="headless" else Time.get_ticks_msec()+3000
+	start_delay=0.0 if start_deadline==0 else 3.0
 	remaining = ROUND_TIME
 	capture_owner=-1
 	capture_progress=0
@@ -782,6 +990,7 @@ func begin_round() -> void:
 	menu_dirty = true
 	finished = false
 	lobby_figure.hide()
+	if is_instance_valid(weapon_showcase):weapon_showcase.hide()
 	gun.show()
 	print("ARENA_MATCH_STARTED")
 	yaw = 0.0
@@ -800,6 +1009,10 @@ func reset_actor(a: CharacterBody3D) -> void:
 	a.set_meta("steer_timer",0.0)
 	a.set_meta("steer_dir",Vector3.ZERO)
 	a.set_meta("anim_accum",0.0)
+	a.set_meta("stuck_time",0.0)
+	a.set_meta("shift_until",0.0)
+	a.set_meta("shift_next",ROUND_TIME-remaining+rng.randf_range(.8,2.0))
+	a.set_meta("shift_goal",a.position)
 	if a.has_meta("enemy"): a.remove_meta("enemy")
 	a.set_meta("seen",false)
 	a.velocity = Vector3.ZERO
@@ -818,7 +1031,10 @@ func reset_actor(a: CharacterBody3D) -> void:
 		ammo = MAGAZINES[weapon_slot]
 		sprinting = false
 		weapon_change = 0
-		flash.position.z=[-.68,-.53,-.77,-.71][weapon_slot]
+		shot_kick=0.0
+		look_sway=Vector2.ZERO
+		step_distance=0.0
+		flash.position.z=[-.684,-.579,-.787,-.737][weapon_slot]
 		reload_left = 0.0
 		fire_left = 0.0
 		camera.rotation.x = 0.0
@@ -829,7 +1045,7 @@ func reset_actor(a: CharacterBody3D) -> void:
 func alive(a: CharacterBody3D) -> bool:
 	return float(a.get_meta("health")) > 0.0
 
-func damage(target: CharacterBody3D, amount: float, source_team: int) -> void:
+func damage(target: CharacterBody3D, amount: float, source_team: int, source_position:=Vector3.INF) -> void:
 	if not active or not alive(target) or int(target.get_meta("team")) == source_team:
 		return
 	var armor := float(target.get_meta("armor",0.0))
@@ -838,13 +1054,19 @@ func damage(target: CharacterBody3D, amount: float, source_team: int) -> void:
 	var health := maxf(0,float(target.get_meta("health"))-(amount-absorbed))
 	target.set_meta("health",health)
 	if target == player:
-		hit_flash = 0.17
+		hit_flash = .29
+		if source_position!=Vector3.INF:
+			var local:=player.basis.inverse()*(source_position-player.position)
+			hit_direction=atan2(local.x,-local.z)
+		sound_event("damage",.5)
 	if health <= 0.0:
 		score[source_team] += 3 if objective_mode else 1
 		feed = "СИНИЕ +3" if source_team==0 else "ОРАНЖЕВЫЕ +3"
 		feed_time=1.6
 		target.set_meta("respawn",2.5)
-		if target==player: med_time=0
+		if target==player:
+			med_time=0
+			player_deaths+=1
 		target.collision_layer = 0
 		target.velocity = Vector3.ZERO
 		if target != player:
@@ -864,7 +1086,13 @@ func finish_round() -> void:
 	capture_ring.hide()
 	capture_sign.hide()
 	lobby_figure.show()
+	if is_instance_valid(weapon_showcase):weapon_showcase.hide()
 	gun.hide()
+	player.position=Vector3(-1.5,.12,6.8)
+	player.rotation.y=0
+	camera.rotation.x=0
+	player.reset_physics_interpolation()
+	camera.fov=68
 	move_id = -1
 	look_id = -1
 	trigger = false
@@ -892,7 +1120,8 @@ func switch_weapon() -> void:
 	fire_left=.24
 	for i in range(weapons.size()): weapons[i].visible=i==weapon_slot
 	weapon_change = .24
-	flash.position.z=[-.68,-.53,-.77,-.71][weapon_slot]
+	sound_event("swap",.7)
+	flash.position.z=[-.684,-.579,-.787,-.737][weapon_slot]
 	if ammo==0: reload_weapon()
 
 func use_medkit() -> void:
@@ -900,10 +1129,12 @@ func use_medkit() -> void:
 		medkits-=1
 		med_time=2.0
 		med_cooldown=5.0
+		sound_event("heal",.6)
 
 func reload_weapon() -> void:
 	if reload_left <= 0.0 and ammo < magazine_size() and reserve>0:
 		reload_left = RELOADS[weapon_slot]
+		sound_event("reload",.7)
 
 func shoot(force := false) -> bool:
 	if not active or not alive(player) or fire_left > 0.0 or reload_left > 0.0:
@@ -918,13 +1149,19 @@ func shoot(force := false) -> bool:
 		reload_weapon()
 		return false
 	ammo -= 1
+	shots_fired+=1
+	if not hit.is_empty(): impact_at(hit.get("position",Vector3.ZERO),hit.get("normal",Vector3.UP))
 	fire_left = CADENCE[weapon_slot]
 	fire_flash = 0.065
+	shot_kick=maxf(shot_kick,[.035,.069,.056,.025][weapon_slot])
+	sound_event(SFX_KEYS[weapon_slot],.84)
 	if enemy:
 		var amount: float = DAMAGE[weapon_slot]
 		hit_number=int(amount)
 		hit_number_time=.48
-		damage(target,amount,0)
+		shots_hit+=1
+		damage(target,amount,0,player.position)
+		if not alive(target): player_elims+=1
 	if ammo == 0:
 		reload_weapon()
 	return true
@@ -994,7 +1231,26 @@ func bot_think(a: CharacterBody3D) -> void:
 		var distance := a.position.distance_to(enemy.position)
 		if distance<14.0:
 			state="engage"
-			target = a.position
+			target=a.position
+			var elapsed:=ROUND_TIME-remaining
+			var shift_until:=float(a.get_meta("shift_until",0.0))
+			var shift_next:=float(a.get_meta("shift_next",0.0))
+			if elapsed<shift_until:
+				state="shift"
+				target=a.get_meta("shift_goal")
+			elif elapsed>=shift_next and distance>3.5:
+				var away:Vector3=(enemy.position-a.position).slide(Vector3.UP).normalized()
+				var lateral:=away.rotated(Vector3.UP,PI*.5)*(1.0 if rng.randf()<.5 else -1.0)
+				var candidate:=a.position+lateral*rng.randf_range(1.3,2.5)
+				var open:=world_clear(a.position,candidate)
+				for squad in actors:
+					if squad!=a and alive(squad) and squad.position.distance_squared_to(candidate)<1.44:open=false
+				if open:
+					state="shift"
+					target=candidate
+					a.set_meta("shift_goal",candidate)
+					a.set_meta("shift_until",elapsed+.8)
+				a.set_meta("shift_next",elapsed+rng.randf_range(1.6,2.8))
 		if float(a.get_meta("health"))+float(a.get_meta("armor"))<65 or distance<3.0:
 			var best := INF
 			for c in covers:
@@ -1050,12 +1306,23 @@ func bot_tick(a: CharacterBody3D,delta: float) -> void:
 		else:
 			direction=old_dir
 		a.set_meta("steer_timer",steer_timer)
-		desired=direction*2.8
+		desired=direction*(1.9 if state=="shift" else 2.8)
 	var horizontal := Vector3(a.velocity.x,0,a.velocity.z).move_toward(desired,delta*13.0)
 	a.velocity=horizontal+Vector3.UP*maxf(a.velocity.y-9.8*delta,-12.0)
 	a.move_and_slide()
 	var real := a.get_real_velocity().slide(Vector3.UP)
 	var speed := real.length()
+	var stuck:=float(a.get_meta("stuck_time",0.0))+delta if desired.length()>.8 and speed<.12 else 0.0
+	if stuck>.55:
+		a.set_meta("think",0.0)
+		a.set_meta("path",PackedVector3Array())
+		a.set_meta("steer_timer",0.0)
+		stuck=0.0
+	a.set_meta("stuck_time",stuck)
+	var flash_time:=maxf(0,float(a.get_meta("pulse_flash_left",0.0))-delta)
+	a.set_meta("pulse_flash_left",flash_time)
+	var botflash:=a.get_node_or_null("Fighter/BotPulseFlash") as MeshInstance3D
+	if botflash:botflash.visible=flash_time>0
 	var heading := real.normalized()
 	if speed<.10 and is_instance_valid(enemy):
 		heading=(enemy.position-a.position).slide(Vector3.UP).normalized()
@@ -1063,7 +1330,10 @@ func bot_tick(a: CharacterBody3D,delta: float) -> void:
 		a.rotation.y=lerp_angle(a.rotation.y,atan2(-heading.x,-heading.z),minf(delta*13,1.0))
 	var delay := float(a.get_meta("delay"))-delta
 	if is_instance_valid(enemy) and alive(enemy) and bool(a.get_meta("seen")) and speed<.7 and delay<=0 and visible_enemy(a,enemy):
-		damage(enemy,11.0,int(a.get_meta("team")))
+		damage(enemy,11.0,int(a.get_meta("team")),a.position)
+		bot_sound(a)
+		a.set_meta("pulse_flash_left",.065)
+		if botflash:botflash.visible=true
 		delay=rng.randf_range(.65,1.25)
 	a.set_meta("delay",delay)
 	var tag := a.get_node("TeamTag") as Label3D
@@ -1088,9 +1358,12 @@ func bot_tick(a: CharacterBody3D,delta: float) -> void:
 
 func _process(_delta: float) -> void:
 	if not active or paused or DisplayServer.get_name()=="headless":
+		if is_instance_valid(inspection_model) and weapon_showcase.visible and inspect_id<0:
+			inspection_model.rotation.y=lerp_angle(inspection_model.rotation.y,inspect_yaw+sin(Time.get_ticks_msec()*.0007)*.12,minf(_delta*4.0,1.0))
 		profile_start_usec=0
 		profile_frames=0
 		return
+	refresh_outlines(_delta)
 	var now:=Time.get_ticks_usec()
 	benchmark_frame(now)
 	if not active: return
@@ -1125,14 +1398,22 @@ func _process(_delta: float) -> void:
 func _physics_process(delta: float) -> void:
 	if not active or paused:
 		return
+	if start_deadline>0:
+		start_delay=maxf(0,float(start_deadline-Time.get_ticks_msec())/1000.0)
+		if start_delay>0:return
+		start_deadline=0
+	update_impacts(delta)
 	hit_number_time=maxf(0,hit_number_time-delta)
 	feed_time=maxf(0,feed_time-delta)
 	med_cooldown=maxf(0,med_cooldown-delta)
 	if med_time>0 and alive(player):
 		med_time=maxf(0,med_time-delta)
 		player.set_meta("health",minf(100,float(player.get_meta("health"))+25*delta))
+	refresh_aim_assist(delta)
+	look_sway=look_sway.lerp(Vector2.ZERO,minf(delta*8.0,1.0))
+	shot_kick=move_toward(shot_kick,0,delta*.45)
 	camera.fov=lerpf(camera.fov,(32.0 if weapon_slot==2 else 50.0) if aim_down else (73.0 if sprinting else 68.0),minf(delta*12,1))
-	gun.position.x=lerpf(gun.position.x,.02 if aim_down else .32,minf(delta*12,1))
+	gun.position.x=lerpf(gun.position.x,(.02 if aim_down else .423)+look_sway.x*.025,minf(delta*12,1))
 	remaining -= delta
 	if remaining <= 0:
 		remaining = 0
@@ -1142,17 +1423,20 @@ func _physics_process(delta: float) -> void:
 	fire_flash = maxf(0, fire_flash-delta)
 	fire_left = maxf(0, fire_left-delta)
 	flash.visible = fire_flash>0
-	gun.position.z = lerpf(gun.position.z,-0.58 if fire_flash>0 else -0.64,delta*20)
+	gun.position.z = lerpf(gun.position.z,-.563+shot_kick,delta*20)
 	var speed:float=player.get_real_velocity().slide(Vector3.UP).length()
 	movement_phase+=delta*speed*2.85
 	var bob:float=sin(movement_phase)*.013*minf(speed/5.0,1.0)
+	var reload_phase:=0.0 if reload_left<=0.0 else 1.0-clampf(reload_left/RELOADS[weapon_slot],0,1)
+	var reload_dip:=sin(reload_phase*PI)*.15
 	weapon_change=maxf(0,weapon_change-delta)
-	gun.position.y=lerpf(gun.position.y,(-.29 if aim_down else (-.50 if sprinting else -.31))+bob-weapon_change*.55,delta*12)
-	gun.rotation.x=lerpf(gun.rotation.x,-.20 if sprinting else 0.0,delta*12)
+	gun.position.y=lerpf(gun.position.y,(-.29 if aim_down else (-.50 if sprinting else -.255))+bob-weapon_change*.55-reload_dip+look_sway.y*.018,delta*12)
+	gun.rotation.x=lerpf(gun.rotation.x,(-.20 if sprinting else 0.0)-shot_kick*.65+look_sway.y*.04,delta*12)
+	gun.rotation.y=lerpf(gun.rotation.y,(0.0 if aim_down else deg_to_rad(17.0))+look_sway.x*.045,delta*12)
 	camera.position.y=lerpf(camera.position.y,1.60+bob*.33,delta*12)
 	if reload_left > 0:
 		reload_left -= delta
-		gun.rotation.z = sin(clampf(reload_left,0,1)*PI)*0.48
+		gun.rotation.z = sin(reload_phase*PI)*.48
 		if reload_left <= 0:
 			var added := mini(magazine_size()-ammo,reserve)
 			ammo += added
@@ -1182,6 +1466,12 @@ func _physics_process(delta: float) -> void:
 			a.velocity.z=horizontal.z
 			a.velocity.y = maxf(a.velocity.y-9.8*delta,-12.0)
 			a.move_and_slide()
+			if a.is_on_floor():
+				step_distance+=a.get_real_velocity().slide(Vector3.UP).length()*delta
+				var step_length:=1.35 if sprinting else 1.05
+				if step_distance>=step_length:
+					step_distance=fmod(step_distance,step_length)
+					sound_event("contact",.28 if sprinting else .22,1.0)
 			if trigger or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or auto_fire:
 				shoot(trigger or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
 		else:
@@ -1190,7 +1480,8 @@ func _physics_process(delta: float) -> void:
 		update_objective(delta)
 
 func aim_motion(motion: Vector2) -> void:
-	var sensitivity := (.0018 if aim_down else .003)*sensitivity_multiplier
+	var sensitivity := (.0018 if aim_down else .003)*sensitivity_multiplier*assist_factor
+	look_sway=Vector2(clampf(motion.x/100.0,-1.0,1.0),clampf(motion.y/100.0,-1.0,1.0))
 	yaw -= motion.x*sensitivity
 	pitch = clampf(pitch-motion.y*sensitivity,-1.32,1.32)
 	player.rotation.y = yaw
@@ -1203,6 +1494,18 @@ func _input(event: InputEvent) -> void:
 		elif event is InputEventScreenTouch and event.pressed and event.position.x<160 and event.position.y<110: finish_benchmark(true)
 		return
 	if not active or paused:
+		if menu_page=="arsenal" and is_instance_valid(inspection_model):
+			if event is InputEventScreenTouch:
+				if event.pressed and event.position.x>get_viewport().get_visible_rect().size.x*.54:
+					inspect_id=event.index
+					return
+				elif not event.pressed and event.index==inspect_id:
+					inspect_id=-1
+					return
+			elif event is InputEventScreenDrag and event.index==inspect_id:
+				inspect_yaw+=event.relative.x*.012
+				inspection_model.rotation.y=inspect_yaw
+				return
 		if event is InputEventScreenTouch and event.pressed:
 			hud.menu_tap(event.position)
 		elif event is InputEventMouseButton and not OS.has_feature("mobile") and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
@@ -1281,6 +1584,82 @@ func _input(event: InputEvent) -> void:
 func check(ok: bool, title: String) -> bool:
 	print(("PASS " if ok else "FAIL ")+title)
 	return ok
+
+func save_visual_frame(name:String) -> bool:
+	for i in range(3):await RenderingServer.frame_post_draw
+	var image:=get_viewport().get_texture().get_image()
+	if image==null or image.is_empty():return false
+	var folder:=ProjectSettings.globalize_path("res://build/evidence")
+	DirAccess.make_dir_recursive_absolute(folder)
+	var path:=folder+"/visual-"+name+".png"
+	var ok:=image.save_png(path)==OK
+	print("ARENA_VISUAL_FRAME ",name," ",image.get_width(),"x",image.get_height()," ",ok)
+	return ok
+
+func run_visual_test() -> void:
+	# A render-only QA tour. Staged shots are explicitly named; live shots
+	# come from the normal gameplay simulation. Never label staging as a match test.
+	var ok:=true
+	ok=(await save_visual_frame("lobby")) and ok
+	menu_action("arsenal")
+	ok=(await save_visual_frame("armory")) and ok
+	menu_action("weapon_2")
+	menu_action("skin_1")
+	ok=(await save_visual_frame("armory-precision")) and ok
+	menu_action("back")
+	menu_action("settings")
+	ok=(await save_visual_frame("settings")) and ok
+	menu_action("back")
+	selected_weapon=0
+	selected_skin[0]=0
+	tint_emitter(weapons[0],0)
+	begin_round()
+	for i in range(55):await get_tree().physics_frame
+	ok=(await save_visual_frame("live-spawn")) and ok
+	# Deterministic camera/pose alignment used to compare against concept art.
+	set_physics_process(false)
+	var positions:Array[Vector3]=[Vector3(-.6,.12,7.8),Vector3(-2.75,.12,6.1),Vector3(3.1,.12,4.0),Vector3(-5.0,.12,-.5),Vector3(.8,.12,-.4),Vector3(4.0,.12,-6),Vector3(-3.5,.12,-9),Vector3(10,.12,-8)]
+	for i in range(actors.size()):
+		reset_actor(actors[i])
+		actors[i].position=positions[i]
+		actors[i].rotation.y=PI if i>=4 else 0
+		actors[i].reset_physics_interpolation()
+		if i>0:
+			var model:=actors[i].get_node("Fighter") as Node3D
+			var animator:=model.get_meta("animator",null) as AnimationPlayer
+			if animator:
+				animator.play("Stride" if i==1 or i==2 else "Ready")
+				animator.advance(.16+float(i%3)*.10)
+	yaw=-.24
+	pitch=.025
+	player.rotation.y=yaw
+	camera.rotation.x=pitch
+	player.reset_physics_interpolation()
+	camera.reset_physics_interpolation()
+	capture_owner=0
+	capture_progress=1.0
+	capture_mat.albedo_color=BLUE
+	capture_sign.modulate=BLUE
+	score=[86,64]
+	remaining=272
+	# Reposition the real in-world camera to the agreed plaza composition.
+	for i in range(4):await get_tree().process_frame
+	ok=(await save_visual_frame("staged-plaza")) and ok
+	player.rotation.y=-.55
+	player.position=Vector3(1.0,.12,5.9)
+	player.reset_physics_interpolation()
+	camera.reset_physics_interpolation()
+	ok=(await save_visual_frame("staged-saloon-close")) and ok
+	# Resume actual AI movement from the staged state for a gameplay render.
+	score=[0,0]
+	remaining=ROUND_TIME
+	capture_owner=-1
+	capture_progress=0
+	set_physics_process(true)
+	for i in range(120):await get_tree().physics_frame
+	ok=(await save_visual_frame("live-plaza")) and ok
+	print("ARENA_VISUAL_TEST ", "PASS" if ok else "FAIL")
+	get_tree().quit(0 if ok else 1)
 
 func run_self_test() -> void:
 	for i in range(20):
@@ -1380,6 +1759,8 @@ func run_self_test() -> void:
 	menu_action("weapon_2")
 	menu_action("skin_1")
 	ok = check(menu_page=="arsenal" and selected_weapon==2 and selected_skin[2]==1 and tint_emitter(weapons[2],1)>0,"arsenal selection and real paint material") and ok
+	ok = check(weapon_showcase.visible and not lobby_figure.visible and is_instance_valid(inspection_model),"actual enlarged item inspection") and ok
+	ok = check(audio_streams.size()==10,"original game sound effects imported") and ok
 	menu_action("back")
 	menu_action("play")
 	ok = check(weapon_slot==2 and ammo==MAGAZINES[2] and weapons[2].visible,"selected loadout starts match") and ok

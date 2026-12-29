@@ -20,3 +20,8 @@ https://www.patreon.com/quaternius
 -------------------------------------------------------
 Join the Discord Server:
 https://discord.gg/vJqnRUYRfT
+
+Arena v0.7 costume variants: original field gear, clothing textures, caps,
+goggles, hair modifications, and teal/copper color variants produced for this
+project, on the previously credited CC0 grounded character rigs. Rig and
+animation buffers were preserved. Rebuild source: tools/build_costume_variants.py.

@@ -12,6 +12,7 @@ var navigation_edges: Array[Vector2i] = []
 var cover_candidates: Array[Vector3] = []
 var contact_shadow_points: Array[Dictionary] = []
 var fallback_sun_shadow: MeshInstance3D
+var premium_grass_positions: Array[Vector3] = []
 const WOOD := Color("#bca080")
 const DARK_WOOD := Color("#8f725b")
 const TRIM := Color("#d0b38b")
@@ -37,7 +38,11 @@ func paint(n:MeshInstance3D, key:String, tint:Color=Color.WHITE, repeat:=1.0, _b
 	if not frontier_mats.has(id):
 		var m:=StandardMaterial3D.new()
 		m.albedo_color=tint
-		m.albedo_texture=load("res://assets/frontier_"+key+".jpg")
+		m.albedo_texture=load("res://assets/premium_teal.jpg" if key=="blue" else ("res://assets/premium_trim.jpg" if key=="wood" else "res://assets/frontier_"+key+".jpg"))
+		if key in ["blue","wall"]:
+			m.normal_enabled=true
+			m.normal_texture=load("res://assets/frontier_"+key+"_n.jpg")
+			m.normal_scale=.48
 		m.roughness=.92
 		m.metallic_specular=.18
 		m.uv1_scale=Vector3(repeat,repeat,1)
@@ -47,7 +52,7 @@ func paint(n:MeshInstance3D, key:String, tint:Color=Color.WHITE, repeat:=1.0, _b
 
 func timber(parent:Node3D,p:Vector3,s:Vector3,tint:Color=WOOD,rotation:Vector3=Vector3.ZERO,kind:="wood",repeat:=1.0) -> MeshInstance3D:
 	var n:MeshInstance3D=arena.box(parent,p,s,tint,rotation)
-	paint(n,kind,tint,repeat)
+	paint(n,kind,tint,maxf(repeat,roundf(clampf(maxf(s.x,maxf(s.y,s.z))*.45,1.0,4.0)*2.0)*.5) if kind in ["blue","wall"] else repeat)
 	return n
 
 func collision(p:Vector3,s:Vector3,rotation:Vector3=Vector3.ZERO,graph_block:=true) -> StaticBody3D:
@@ -109,9 +114,14 @@ func shadow_at(p:Vector3,w:float,d:float,a:=0.0) -> void:
 	contact_shadow_points.append({"p":p,"w":w,"d":d,"a":a})
 
 func use_baked(id:String,p:Vector3,angle:float,scale_:float) -> Node3D:
-	if not baked_scenes.has(id):
-		baked_scenes[id]=load("res://assets/frontier_"+id+"_baked.glb")
-	var root:Node3D=(baked_scenes[id] as PackedScene).instantiate()
+	# Keep the original lighter bakery models for horizon rows; close-range town
+	# architecture and cover use new UV-native authored geometry.
+	var path:String="frontier_"+id+"_baked"
+	var premium:Dictionary={"saloon":"premium_saloon","store":"premium_trade","hotel":"premium_hotel","wagon":"premium_wagon","crate":"premium_crate","barrel":"premium_barrel"}
+	if premium.has(id) and absf(p.z)<34.0: path=premium[id]
+	if not baked_scenes.has(path):
+		baked_scenes[path]=load("res://assets/"+path+".glb")
+	var root:Node3D=(baked_scenes[path] as PackedScene).instantiate()
 	arena.add_child(root)
 	root.position=p
 	root.rotation_degrees.y=angle
@@ -120,19 +130,15 @@ func use_baked(id:String,p:Vector3,angle:float,scale_:float) -> Node3D:
 	if root is MeshInstance3D: rendered.append(root)
 	for child in rendered:
 		var mi:=child as MeshInstance3D
-		# Independent frustum culling. Each architecture asset has one baked
-		# material with precomputed occlusion and UVs, no runtime triplanar.
-		mi.set_meta("frontier_independent",true)
-		if id=="rock":
-			mi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if id not in ["crate","barrel"]: mi.set_meta("frontier_independent",true)
+		if id=="rock": mi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		for i in range(mi.mesh.get_surface_count()):
 			var mat:=mi.mesh.surface_get_material(i) as StandardMaterial3D
 			if mat:
-				mat.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-				mat.roughness=.93
-				mat.metallic_specular=.12
-			if id=="rock": mat.albedo_color=Color("#b09a80")
-			if id=="wagon": mat.albedo_color=Color("#c1ab90")
+				mat.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+				mat.roughness=.88
+				mat.metallic_specular=.17
+				if id=="rock": mat.albedo_color=Color("#b09a80")
 	return root
 
 func building(id:String,p:Vector3,angle:float,scale_:float,title:String,show_sign:=true,with_collision:=true) -> void:
@@ -147,157 +153,47 @@ func building(id:String,p:Vector3,angle:float,scale_:float,title:String,show_sig
 			collision(p+basis*Vector3(width*q*scale_,1.4*scale_,4.12*scale_),Vector3(.34*scale_,2.8*scale_,.34*scale_),Vector3(0,angle,0))
 	# Keep porch/architecture in shadow without high sample SSAO.
 	shadow_at(p+basis*Vector3(0,.026,2.1*scale_),width*scale_+1.6,8.0*scale_,angle)
-	if id=="saloon":
-		saloon_details(p,angle,scale_)
-		return
-	if show_sign:
-		var y:=7.0 if id=="saloon" else (7.4 if id=="hotel" else 5.15)
-		var center:=p+basis*Vector3(0,y*scale_,2.83*scale_)
-		var sign:=Node3D.new()
-		arena.add_child(sign)
-		sign.position=center
-		sign.rotation_degrees.y=angle
-		timber(sign,Vector3.ZERO,Vector3(5.2*scale_,.72*scale_,.16),TRIM,Vector3.ZERO,"dark")
-		timber(sign,Vector3(0,.38*scale_,.08),Vector3(5.38*scale_,.10,.18),CREAM)
-		timber(sign,Vector3(0,-.38*scale_,.08),Vector3(5.38*scale_,.10,.18),CREAM)
-		arena.make_sign(sign,Vector3(0,0,.105),title,CREAM,78)
-		for k in [-2.4,2.4]:
-			lantern(p+basis*Vector3(float(k)*scale_,2.75*scale_,2.96*scale_),angle)
-
-func saloon_details(p:Vector3,angle:float,scale_:float) -> void:
-	# Hand-authored hero frontage: painted sign, cloth swags, window warmth,
-	# and weathered wooden framing. These are cosmetic, not route blockers.
-	var root:=Node3D.new()
-	arena.add_child(root)
-	root.position=p
-	root.rotation_degrees.y=angle
-	root.scale=Vector3.ONE*scale_
-	var sign_mesh:=QuadMesh.new()
-	sign_mesh.size=Vector2(7.0,1.58)
-	var sign:MeshInstance3D=arena.mesh(root,sign_mesh,Vector3(0,7.08,2.93),CREAM)
-	var sign_mat:=StandardMaterial3D.new()
-	sign_mat.albedo_texture=load("res://assets/hero_saloon_sign.jpg")
-	sign_mat.roughness=.91
-	sign_mat.metallic_specular=.18
-	sign.material_override=sign_mat
-	timber(root,Vector3(0,7.95,2.97),Vector3(7.12,.13,.16),WOOD)
-	timber(root,Vector3(0,6.21,2.97),Vector3(7.12,.13,.16),WOOD)
-	for x in [-3.45,3.45]:
-		timber(root,Vector3(x,7.08,2.98),Vector3(.13,1.72,.15),TRIM)
-	# Four warm, inset upper window panes with mullions. A muted emissive
-	# contribution reads as lamplight without expensive realtime light volumes.
-	if not frontier_mats.has("hero_glass"):
-		var glow:=StandardMaterial3D.new()
-		glow.albedo_color=Color("#74472b")
-		glow.emission_enabled=true
-		glow.emission=Color("#df963f")
-		glow.emission_energy_multiplier=.24
-		glow.roughness=.95
-		frontier_mats["hero_glass"]=glow
-	for x in [-3.45,-1.15,1.15,3.45]:
-		var pane:MeshInstance3D=arena.box(root,Vector3(x,4.69,2.79),Vector3(.61,.96,.035),Color("#c28b48"))
-		pane.material_override=frontier_mats["hero_glass"]
-		timber(root,Vector3(x,4.69,2.82),Vector3(.055,.98,.05),DARK_WOOD)
-		timber(root,Vector3(x,4.69,2.82),Vector3(.63,.055,.05),DARK_WOOD)
-	# Layered cloth swags on the balcony railing, joined into a single mesh.
-	var st:=SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for center in [-2.7,0.0,2.7]:
-		for step in range(12):
-			var t0:=float(step)/12.0
-			var t1:=float(step+1)/12.0
-			var x0:float=center-1.14+t0*2.28
-			var x1:float=center-1.14+t1*2.28
-			var y0:=3.64-.42*sin(PI*t0)
-			var y1:=3.64-.42*sin(PI*t1)
-			var z0:=4.24+.07*sin(PI*t0)
-			var z1:=4.24+.07*sin(PI*t1)
-			for band in range(3):
-				var top:=float(band)*.13
-				var bottom:=top+.13
-				var color:=Color("#c76839") if band!=1 else Color("#e8bf82")
-				for v in [Vector3(x0,y0-top,z0),Vector3(x0,y0-bottom,z0),Vector3(x1,y1-top,z1),Vector3(x1,y1-top,z1),Vector3(x0,y0-bottom,z0),Vector3(x1,y1-bottom,z1)]:
-					st.set_color(color)
-					st.add_vertex(v)
-	st.generate_normals()
-	var cloth:=MeshInstance3D.new()
-	cloth.mesh=st.commit()
-	if not frontier_mats.has("hero_cloth"):
-		var cm:=StandardMaterial3D.new()
-		cm.vertex_color_use_as_albedo=true
-		cm.cull_mode=BaseMaterial3D.CULL_DISABLED
-		cm.roughness=.95
-		frontier_mats["hero_cloth"]=cm
-	cloth.material_override=frontier_mats["hero_cloth"]
-	root.add_child(cloth)
-	for x in [-3.75,-1.3,1.3,3.75]:
-		lantern(p+Basis(Vector3.UP,deg_to_rad(angle))*Vector3(x*scale_,2.73*scale_,4.28*scale_),angle)
-	# Doorway side placards, wall boards and two wooden planter boxes.
-	for x in [-3.1,3.1]:
-		timber(root,Vector3(x,3.95,4.12),Vector3(1.0,.28,.40),DARK_WOOD)
-		for leaf in range(6):
-			var lx:float=x-.4+float(leaf)*.16
-			arena.ball(root,Vector3(lx,4.17,4.12),Vector3(.21,.32,.26),Color("#567b42"))
-			if leaf%2==0:
-				arena.ball(root,Vector3(lx+.04,4.31,4.18),Vector3(.14,.14,.15),Color("#dca046"))
+	# Premium storefronts contain real window framing, canopy, sign, trim,
+	# lamp meshes and balconies. A small hanging marker adds location identity.
+	if id!="saloon" and show_sign and not title.is_empty():
+		var tag_pos:=p+basis*Vector3(-3.9*scale_,2.85*scale_,4.5*scale_)
+		var tag:=Node3D.new()
+		arena.add_child(tag)
+		tag.position=tag_pos
+		tag.rotation_degrees.y=angle+90
+		timber(tag,Vector3(0,.55,0),Vector3(1.38,.09,.09),DARK_WOOD)
+		timber(tag,Vector3.ZERO,Vector3(1.22,.63,.09),TRIM,Vector3.ZERO,"dark")
+		arena.make_sign(tag,Vector3(0,0,.052),title,CREAM,50)
 
 func cover_anchor(p:Vector3,s:Vector3) -> void:
 	for off in [Vector3(0,0,s.z*.5+.92),Vector3(0,0,-s.z*.5-.92),Vector3(s.x*.5+.92,0,0),Vector3(-s.x*.5-.92,0,0)]:
 		cover_candidates.append(Vector3(p.x,.12,p.z)+off)
 
 func cargo_crate(p:Vector3,s:Vector3,angle:=0.0,as_cover:=true) -> void:
-	var root:=Node3D.new()
-	arena.add_child(root)
-	root.position=p
-	root.rotation_degrees.y=angle
-	timber(root,Vector3(0,s.y*.5,0),s,DARK_WOOD,Vector3.ZERO,"wood")
-	# Visible inset plank panels, corner laths, bracing and metal straps.
-	for side in [-1,1]:
-		var z:float=float(side)*(s.z*.5+.026)
-		timber(root,Vector3(0,.11*s.y,z),Vector3(s.x+.06,.13,.06),TRIM)
-		timber(root,Vector3(0,.89*s.y,z),Vector3(s.x+.06,.13,.06),TRIM)
-		for edge in [-.45,.45]:
-			timber(root,Vector3(edge*s.x,s.y*.5,z),Vector3(.11,s.y+.04,.07),WOOD)
-		timber(root,Vector3(0,s.y*.5,z+side*.045),Vector3(.10,sqrt(s.x*s.x+s.y*s.y)*.86,.075),TRIM,Vector3(0,0,42*side))
-		var x:float=float(side)*(s.x*.5+.025)
-		for h in [.11,.89]:
-			timber(root,Vector3(x,h*s.y,0),Vector3(.07,.13,s.z+.06),TRIM)
-		timber(root,Vector3(x,s.y*.5,0),Vector3(.065,.10,s.z+.06),DARK_WOOD)
-	for a in [-.39,.39]:
-		timber(root,Vector3(a*s.x,s.y+.035,0),Vector3(.11,.07,s.z+.04),WOOD)
+	var root:=use_baked("crate",p,angle,1)
+	root.scale=s
 	if as_cover:
 		collision(p+Vector3.UP*s.y*.5,s,Vector3(0,angle,0))
 		cover_anchor(p,s)
 	shadow_at(p,s.x+1.0,s.z+1.0,angle)
+	premium_grass_positions.append(p+Vector3(s.x*.56,0,s.z*.45))
 
 func cover_barrel(p:Vector3,scale_:=1.0,blocks:=true) -> void:
-	var m:=CylinderMesh.new()
-	m.top_radius=.35*scale_
-	m.bottom_radius=.35*scale_
-	m.height=.95*scale_
-	m.radial_segments=14
-	var mi:MeshInstance3D=arena.mesh(arena,m,p+Vector3.UP*.475*scale_,WOOD)
-	paint(mi,"wood",WOOD)
-	for h in [.16,.77]:
-		var t:=CylinderMesh.new()
-		t.top_radius=.365*scale_
-		t.bottom_radius=.365*scale_
-		t.height=.09*scale_
-		t.radial_segments=14
-		arena.mesh(arena,t,p+Vector3.UP*h*scale_,METAL)
+	use_baked("barrel",p,0,scale_)
 	if blocks:
 		var s:=Vector3(.76,.95,.76)*scale_
 		collision(p+Vector3.UP*s.y*.5,s)
 		cover_anchor(p,s)
 	shadow_at(p,1.35*scale_,1.35*scale_)
+	premium_grass_positions.append(p+Vector3(.42,0,.32)*scale_)
 
 func wagon_cover(p:Vector3,angle:float) -> void:
 	use_baked("wagon",p,angle,1.0)
 	var s:=Vector3(2.1,2.0,3.8)
 	collision(p+Vector3.UP*1.0,s,Vector3(0,angle,0))
 	cover_anchor(p,s)
-	shadow_at(p,4.0,5.8,angle)
-
+	shadow_at(p,3.5,4.9,angle)
+	premium_grass_positions.append(p+Vector3(1.16,0,1.35))
 func fence_run(p:Vector3,length:float,angle:float) -> void:
 	var n:=Node3D.new()
 	arena.add_child(n)
@@ -329,6 +225,30 @@ func lantern(p:Vector3,angle:=0.0) -> void:
 		for z in [-.076,.076]:
 			arena.box(root,Vector3(x,-.13,z),Vector3(.024,.27,.024),METAL)
 
+func tavern_window(p:Vector3,angle:float) -> void:
+	var base:=Node3D.new()
+	arena.add_child(base)
+	base.position=p
+	base.rotation_degrees.y=angle
+	timber(base,Vector3.ZERO,Vector3(.97,1.20,.10),DARK_WOOD,Vector3.ZERO,"dark")
+	var glow:MeshInstance3D=arena.box(base,Vector3(0,0,.068),Vector3(.70,.91,.035),CREAM)
+	if not frontier_mats.has("premium_window"):
+		var m:=StandardMaterial3D.new()
+		m.albedo_texture=load("res://assets/premium_glass.jpg")
+		m.emission_enabled=true
+		m.emission=Color("#d58f32")
+		m.emission_energy_multiplier=.18
+		m.roughness=.9
+		frontier_mats["premium_window"]=m
+	glow.material_override=frontier_mats["premium_window"]
+	for x in [-.43,.43]:
+		timber(base,Vector3(x,0,.10),Vector3(.105,1.24,.19),TRIM)
+	for y in [-.54,.54]:
+		timber(base,Vector3(0,y,.10),Vector3(.98,.12,.20),TRIM)
+	timber(base,Vector3(0,0,.11),Vector3(.78,.04,.07),DARK_WOOD)
+	timber(base,Vector3(0,0,.11),Vector3(.04,.96,.07),DARK_WOOD)
+	timber(base,Vector3(0,-.66,.13),Vector3(1.07,.11,.24),TRIM)
+
 func tavern() -> void:
 	# The older test ray enters at x=-7.85,z=-1.60. Two unobstructed doors
 	# front AND back provide an actual traversable west↔center route.
@@ -351,6 +271,16 @@ func tavern() -> void:
 			timber(arena,Vector3(x,2.75,z+signf(z)*.19),Vector3(.18,5.5,.17),DARK_WOOD)
 		for y in [.25,2.9,5.3]:
 			timber(arena,Vector3((x0+x1)*.5,y,z+signf(z)*.19),Vector3(6.1,.16,.17),TRIM)
+	# Upper windows in deeply shadowed frames, decorative trim and wide fascia.
+	for z in [-2.55,-.83,.83,2.55]:
+		tavern_window(Vector3(x0+.18,4.15,z),90)
+		tavern_window(Vector3(x1-.18,4.15,z),-90)
+	for x in [x1+1.25,x1+3.0,x0-1.25]:
+		for z in [-zhalf,zhalf]:
+			tavern_window(Vector3(x,4.18,z+signf(z)*.17),0 if z>0 else 180)
+	for x in [x0,x1]:
+		timber(arena,Vector3(x,3.09,0),Vector3(.43,.13,7.42),TRIM)
+		timber(arena,Vector3(x,5.38,0),Vector3(.43,.18,7.42),TRIM)
 	# Roof, ceiling beams and actual second-floor balcony.
 	timber(arena,Vector3((x0+x1)*.5,5.56,0),Vector3(6.4,.28,7.7),TRIM,Vector3.ZERO,"dark")
 	for z in [-2.9,-1.4,0.0,1.4,2.9]:
@@ -362,6 +292,11 @@ func tavern() -> void:
 		wall(Vector3(x0+2.02,1.44,z),Vector3(.16,2.9,.16),WOOD)
 		timber(arena,Vector3(x0+2.03,3.42,z),Vector3(.11,.88,.12),TRIM)
 	timber(arena,Vector3(x0+2.03,3.87,0),Vector3(.14,.14,7.35),TRIM)
+	timber(arena,Vector3(x0+2.03,3.11,0),Vector3(.13,.13,7.35),TRIM)
+	for i in range(25):
+		var z:float=-3.35+float(i)*.28
+		timber(arena,Vector3(x0+2.03,3.48,z),Vector3(.075,.66,.075),TRIM)
+		timber(arena,Vector3(x0+2.03,3.45,z),Vector3(.12,.15,.12),TRIM)
 	collision(Vector3(x0+2.03,3.46,0),Vector3(.14,.82,7.35))
 	timber(arena,Vector3(x0+1.0,5.53,0),Vector3(2.35,.20,7.5),TRIM,Vector3.ZERO,"dark")
 	# Balcony stairs along north wall, reachable from upstairs.
@@ -379,20 +314,30 @@ func tavern() -> void:
 	cover_barrel(Vector3(-8.9,0,2.85),.8)
 	lantern(Vector3(-10.1,2.68,2.75))
 	shadow_at(Vector3(-10.8,0,0),8,9)
-	label(Vector3(x0+.20,4.72,0),90,"COPPER LANTERN",CREAM,90)
+	timber(arena,Vector3(x0+.37,4.99,0),Vector3(.14,.56,3.6),DARK_WOOD,Vector3.ZERO,"dark")
+	label(Vector3(x0+.47,4.99,0),90,"COPPER LANTERN",CREAM,78)
 
 func flags_at(z:float,width:float) -> void:
 	var st:=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var colors:Array[Color]=[Color("#ab543c"),Color("#425e7a"),Color("#bb9e68"),Color("#a46a45")]
+	var colors:Array[Color]=[Color("#a34d30"),Color("#35546e"),Color("#c19455"),Color("#a76537")]
+	# Slim hanging cable through the flags, in the same cheap vertex-colour mesh.
+	for i in range(20):
+		var x0:float=-width*.5+float(i)*width/20.0
+		var x1:float=x0+width/20.0
+		var y0:float=5.8-.75*(1.0-pow(x0/(width*.5),2))
+		var y1:float=5.8-.75*(1.0-pow(x1/(width*.5),2))
+		for v in [Vector3(x0,y0-.018,z),Vector3(x1,y1-.018,z),Vector3(x1,y1+.018,z),Vector3(x0,y0-.018,z),Vector3(x1,y1+.018,z),Vector3(x0,y0+.018,z)]:
+			st.set_color(Color("#4a3b2b"))
+			st.add_vertex(v)
 	for i in range(12):
 		var ax:float=-width*.5+float(i)*width/12.0
 		var bx:float=ax+width/12.0
-		var ay:float=5.1-.70*(1.0-pow(ax/(width*.5),2))
-		var by:float=5.1-.70*(1.0-pow(bx/(width*.5),2))
-		var a:=Vector3(ax+.08,ay,z)
-		var b:=Vector3(bx-.07,by,z)
-		var c:Vector3=(a+b)*.5-Vector3(0,.55,.045*sin(i))
+		var ay:float=5.8-.75*(1.0-pow(ax/(width*.5),2))
+		var by:float=5.8-.75*(1.0-pow(bx/(width*.5),2))
+		var a:=Vector3(ax+.19,ay,z)
+		var b:=Vector3(bx-.20,by,z)
+		var c:Vector3=(a+b)*.5-Vector3(0,.42,.045*sin(i))
 		var mid:Vector3=(a+b)*.5+Vector3(0,0,.075)
 		var col:Color=colors[i%4]
 		for v in [a,mid,c,mid,b,c]:
@@ -408,6 +353,37 @@ func flags_at(z:float,width:float) -> void:
 		m.roughness=1
 		frontier_mats["flags"]=m
 	mi.material_override=frontier_mats["flags"]
+	arena.add_child(mi)
+
+func add_premium_grass() -> void:
+	# Small sparse dry grass tufts visually ground cover corners. A single
+	# vertex-colour mesh (no transparency textures and no navigation collider).
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=190
+	var st:=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for p in premium_grass_positions:
+		for j in range(6):
+			var center:=p+Vector3(rng.randf_range(-.23,.23),.006,rng.randf_range(-.23,.23))
+			for i in range(5):
+				var a:=rng.randf_range(0,TAU)
+				var w:=rng.randf_range(.025,.045)
+				var h:=rng.randf_range(.105,.25)
+				var dir:=Vector3(cos(a),0,sin(a))
+				var side:=Vector3(-dir.z,0,dir.x)*w
+				st.set_color(Color("#6d6336"));st.add_vertex(center-side)
+				st.set_color(Color("#8e7945"));st.add_vertex(center+side)
+				st.set_color(Color("#c3a26c"));st.add_vertex(center+dir*h*.4+Vector3.UP*h)
+	st.generate_normals()
+	var mi:=MeshInstance3D.new()
+	mi.mesh=st.commit()
+	var m:=StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo=true
+	m.cull_mode=BaseMaterial3D.CULL_DISABLED
+	m.roughness=1
+	mi.material_override=m
+	mi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.set_meta("frontier_independent",true)
 	arena.add_child(mi)
 
 func add_contact_shadows() -> void:
@@ -519,32 +495,15 @@ func setup_world() -> void:
 	plane.size=Vector2(54,66)
 	var ground:=MeshInstance3D.new()
 	ground.mesh=plane
-	var mat:=StandardMaterial3D.new()
-	mat.albedo_texture=load("res://assets/frontier_ground_baked.jpg")
-	mat.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	mat.roughness=.96
-	mat.metallic_specular=.0
+	var mat:=ShaderMaterial.new()
+	mat.shader=load("res://assets/premium_terrain.gdshader")
+	mat.set_shader_parameter("bricks",load("res://assets/plaza_bricks.jpg"))
+	mat.set_shader_parameter("brick_normal",load("res://assets/plaza_bricks_n.jpg"))
+	mat.set_shader_parameter("sand",load("res://assets/premium_sand.jpg"))
+	mat.set_shader_parameter("sand_normal",load("res://assets/frontier_sand_n.jpg"))
 	ground.material_override=mat
 	ground.set_meta("frontier_independent",true)
 	arena.add_child(ground)
-	var road_mesh:=PlaneMesh.new()
-	road_mesh.size=Vector2(8.9,62.0)
-	var road:=MeshInstance3D.new()
-	road.mesh=road_mesh
-	road.position.y=.008
-	road.set_meta("frontier_independent",true)
-	var road_mat:=StandardMaterial3D.new()
-	road_mat.albedo_texture=load("res://assets/plaza_bricks.jpg")
-	road_mat.albedo_color=Color("#d6b7a4")
-	road_mat.uv1_scale=Vector3(4.4,31.0,1.0)
-	road_mat.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	road_mat.roughness=.92
-	road_mat.metallic_specular=.12
-	road_mat.normal_enabled=true
-	road_mat.normal_texture=load("res://assets/plaza_bricks_n.jpg")
-	road_mat.normal_scale=.53
-	road.material_override=road_mat
-	arena.add_child(road)
 	# Shared middle square opens into flanks. Four asymmetric block corners.
 	building("saloon",Vector3(10.8,0,-4.8),-58,.92,"COPPER SALOON")
 	building("store",Vector3(-10.1,0,-12.2),90,.72,"TRADING CO.")
@@ -593,12 +552,15 @@ func setup_world() -> void:
 	# Large ochre geology and water architecture on the horizon are culled
 	# separately. They sit beyond play bounds, no costly physics meshes.
 	use_baked("rock",Vector3(-33,0,-58),24,2.7)
+	use_baked("rock",Vector3(7,0,-53),67,2.8)
+	use_baked("rock",Vector3(-15,0,52),-75,2.6)
 	use_baked("rock",Vector3(34,0,-65),-17,3.2)
 	use_baked("rock",Vector3(-42,0,48),-40,3.2)
 	use_baked("rock",Vector3(43,0,53),22,3.0)
 	piece("058",Vector3(-24,0,-29),0,Vector3.ONE*1.7)
 	piece("059",Vector3(23,0,-30),180,Vector3.ONE*1.7)
 	piece("056",Vector3(31,0,20),90)
+	add_premium_grass()
 	add_contact_shadows()
 	bake_fallback_sun_shadow()
 	build_navigation()
