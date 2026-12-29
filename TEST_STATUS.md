@@ -1,3 +1,2 @@
-# Arena: Harbor Shift — v0.2.0 visual update
-The new character rig and art were generated in Blender; procedural tile/plaster/wood textures were generated with Pillow. The game has a live in-engine character showcase and remodeled waterfront town, original fictional pulse emitter, improved Russian HUD, and a static art batching pass.
-Godot headless self and simulated touch/AI tests check the round rules, actual raycasts, reload, movement, camera and the two character animation clips. Android verification and screenshots are produced in the GitHub Actions CI; check the corresponding commit's run before installing.
+# Copper Crossing v0.3 — verification
+Game, rig, map and touch-input logic are tested locally; CI performs an Android 14 startup and input test and saves actual lobby and match screenshots. The new walkable saloons and storefront collisions are covered by a separate physics check.

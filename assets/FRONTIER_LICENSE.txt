@@ -1,0 +1,7 @@
+Original game arena layout, new art and game logic built for this project.
+Wild West Frontier Town kit model: 3DAssets.dev, CC0 1.0 Universal.
+Source https://3dassets.dev/packs/wild-west-frontier-town
+https://cdn.3dassets.dev/assets/30133/v1/model.glb
+Poly Haven CC0 textures: red_sand, wood_planks, blue_painted_planks, dark_planks, painted_plaster_wall.
+https://polyhaven.com/license
+Textures resized and compressed for Android.

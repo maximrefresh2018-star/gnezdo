@@ -5,8 +5,8 @@ const ORANGE := Color("#f78642")
 const PALE := Color("#e8f3ee")
 const NAVY := Color("#203442")
 const METAL := Color("#52636a")
-const SPOTS_A := [Vector3(-6,0.12,12), Vector3(0,0.12,13), Vector3(7,0.12,12)]
-const SPOTS_B := [Vector3(-7,0.12,-12), Vector3(0,0.12,-13), Vector3(7,0.12,-12)]
+const SPOTS_A := [Vector3(-2.6,0.12,12), Vector3(0,0.12,13), Vector3(2.6,0.12,12)]
+const SPOTS_B := [Vector3(-2.6,0.12,-12), Vector3(0,0.12,-13), Vector3(2.6,0.12,-12)]
 const ROUND_TIME := 120.0
 const SCORE_LIMIT := 15
 var actors: Array = []
@@ -42,7 +42,7 @@ var nav_points := [Vector3(-12,0,9),Vector3(-12,0,-9),Vector3(12,0,9),Vector3(12
 
 func _ready() -> void:
 	rng.seed = 709
-	art = preload("res://game/art.gd").new(self)
+	art = preload("res://game/frontier.gd").new(self)
 	self_test = "--self-test" in OS.get_cmdline_user_args()
 	create_world()
 	art.batch_static_geometry()
@@ -175,54 +175,30 @@ func create_world() -> void:
 	var e := Environment.new()
 	e.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
-	var skymat := ProceduralSkyMaterial.new()
-	skymat.sky_top_color = Color("#4b8dc2")
-	skymat.sky_horizon_color = Color("#c2e0eb")
-	skymat.ground_horizon_color = Color("#c2d1d1")
-	skymat.ground_bottom_color = Color("#777d74")
-	skymat.sun_angle_max = 12.0
+	var skymat := ShaderMaterial.new()
+	skymat.shader=load("res://assets/frontier_sky.gdshader")
 	sky.sky_material = skymat
 	e.sky = sky
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color("#cee4ee")
-	e.ambient_light_energy = 0.42
+	e.ambient_light_color = Color("#e6d9c8")
+	e.ambient_light_energy = 0.52
+	e.fog_enabled = true
+	e.fog_density = 0.005
+	e.fog_light_color = Color("#d6c6b5")
+	e.fog_sky_affect = 0.0
 	world.environment = e
 	add_child(world)
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-53,-32,0)
-	sun.light_energy = 0.77
+	sun.rotation_degrees = Vector3(-48,-65,0)
+	sun.light_energy = 1.15
 	sun.light_color = Color("#fff1d2")
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 37.0
-	sun.shadow_bias = .18
-	sun.shadow_normal_bias = 2.0
+	sun.shadow_bias = .10
+	sun.shadow_normal_bias = .65
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	add_child(sun)
-	var ground := solid(Vector3(0,-0.24,0),Vector3(36,0.48,34),Color("#c1b6a2"))
-	art.textured(art.mesh_on(ground),"pavers",Color("#b3aa99"),0.40)
-	for x in [-18.0,18.0]:
-		var wall := solid(Vector3(x,1.20,0),Vector3(0.5,2.4,34),Color("#b5a990"))
-		art.stone_wall(wall,Vector3(.5,2.4,34))
-	for z in [-17.0,17.0]:
-		var wall := solid(Vector3(0,1.20,z),Vector3(36,2.4,0.5),Color("#b5a990"))
-		art.stone_wall(wall,Vector3(36,2.4,.5))
-	# Docks with an unobstructed central avenue plus three flanking lanes.
-	container(Vector3(-8,1.35,0),Color("#aa7750"),6.2,3.0)
-	container(Vector3(8,1.35,0),Color("#427c83"),6.2,3.0)
-	container(Vector3(-9,1.35,8),Color("#b59a62"),4.4,2.5)
-	container(Vector3(9,1.35,-8),Color("#a36d53"),4.4,2.5)
-	for p in [Vector3(-3.9,0.65,2.5),Vector3(3.9,0.65,-2.5),Vector3(-13,0.65,-5),Vector3(13,0.65,5)]:
-		var n := solid(p,Vector3(1.65,1.3,1.65),Color("#ae966f"))
-		art.crate(n,Vector3(1.65,1.3,1.65))
-	art.finish_world()
-	for side in [-1,1]:
-		var color := BLUE if side > 0 else ORANGE
-		box(self,Vector3(0,0.025,side*13),Vector3(12,0.04,3.4),color.darkened(0.48))
-		for p in [-14,14]:
-			solid(Vector3(p,2.1,side*15),Vector3(0.20,4.2,0.20),NAVY)
-			box(self,Vector3(p,4.25,side*15),Vector3(0.85,0.22,0.6),PALE)
-	for x in [-2.7,2.7]:
-		box(self,Vector3(x,0.025,0),Vector3(0.11,0.03,29),Color("#e2bb62"))
+	art.setup_world()
 
 func make_actor(team: int, is_player: bool, pos: Vector3) -> CharacterBody3D:
 	var a := CharacterBody3D.new()
@@ -248,7 +224,7 @@ func make_actor(team: int, is_player: bool, pos: Vector3) -> CharacterBody3D:
 	if is_player:
 		camera = Camera3D.new()
 		camera.position.y = 1.6
-		camera.fov = 77
+		camera.fov = 74
 		camera.near = 0.05
 		a.add_child(camera)
 		camera.current = true
@@ -261,7 +237,7 @@ func make_fighter(a: CharacterBody3D, team: int) -> void:
 	var model := Node3D.new()
 	model.name = "Fighter"
 	a.add_child(model)
-	var team_color := BLUE if team == 0 else ORANGE
+	var team_color := Color("#4b8dd5") if team == 0 else Color("#dc543d")
 	var asset := load("res://assets/operative.glb") as PackedScene
 	var figure: Node3D = asset.instantiate()
 	model.add_child(figure)
@@ -271,9 +247,18 @@ func make_fighter(a: CharacterBody3D, team: int) -> void:
 		var m := child as MeshInstance3D
 		for surf in range(m.mesh.get_surface_count()):
 			var mat := m.mesh.surface_get_material(surf)
-			if mat and "TEAM_" in mat.resource_name:
-				var own := mat.duplicate() as StandardMaterial3D
-				own.albedo_color = team_color.darkened(.12)
+			if mat is StandardMaterial3D:
+				var name_key:String=mat.resource_name
+				var own:=mat.duplicate() as StandardMaterial3D
+				var variant:int=actors.size()%3
+				if "TEAM_" in name_key:
+					own.albedo_color=team_color
+				elif "Uniform" in name_key:
+					own.albedo_color=[Color("#405b68"),Color("#7e654b"),Color("#394147")][variant]
+				elif "Ripstop" in name_key:
+					own.albedo_color=[Color("#434c57"),Color("#817456"),Color("#3c403a")][variant]
+				elif "Ballistic" in name_key:
+					own.albedo_color=[Color("#77756b"),Color("#67615b"),Color("#2a3338")][variant]
 				m.set_surface_override_material(surf,own)
 	var animator := figure.find_child("AnimationPlayer",true,false) as AnimationPlayer
 	if animator:
@@ -287,17 +272,19 @@ func make_fighter(a: CharacterBody3D, team: int) -> void:
 	emitter.position = Vector3(0,1.29,-.30)
 	emitter.scale = Vector3(.65,.65,.65)
 	var tag := Label3D.new()
-	tag.text = "◆"
+	tag.text = ("СОЮЗНИК" if team==0 else "ПРОТИВНИК") + "\n◆"
+	tag.font_size=28
+	tag.outline_size=5
 	tag.modulate = team_color
-	tag.pixel_size = 0.004
+	tag.pixel_size = 0.0038
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	tag.position.y = 2.02
+	tag.position.y = 2.10
 	a.add_child(tag)
 
 func make_weapon() -> void:
 	gun = Node3D.new()
 	camera.add_child(gun)
-	gun.position = Vector3(0.35,-0.39,-0.67)
+	gun.position = Vector3(0.41,-0.43,-0.64)
 	var emitter := (load("res://assets/pulse_emitter.glb") as PackedScene).instantiate() as Node3D
 	gun.add_child(emitter)
 	emitter.rotation.y = PI
@@ -316,6 +303,9 @@ func make_weapon() -> void:
 	flash.visible = false
 
 func make_lobby_display() -> void:
+	# The showcase uses the actual saloon interior, then begin_round restores the spawn.
+	player.position=Vector3(-6.90,0.12,2.1)
+	player.rotation.y=PI/2
 	lobby_figure = Node3D.new()
 	camera.add_child(lobby_figure)
 	lobby_figure.position = Vector3(1.30,-1.11,-1.83)
@@ -507,7 +497,10 @@ func _physics_process(delta: float) -> void:
 	fire_flash = maxf(0, fire_flash-delta)
 	fire_left = maxf(0, fire_left-delta)
 	flash.visible = fire_flash>0
-	gun.position.z = lerpf(gun.position.z,-0.60 if fire_flash>0 else -0.67,delta*20)
+	gun.position.z = lerpf(gun.position.z,-0.57 if fire_flash>0 else -0.64,delta*20)
+	var speed:float=Vector2(player.velocity.x,player.velocity.z).length()
+	var bob:float=sin(remaining*14.0)*.016*minf(speed/5.0,1.0)
+	gun.position.y=lerpf(gun.position.y,-.43+bob,delta*12)
 	if reload_left > 0:
 		reload_left -= delta
 		gun.rotation.z = sin(clampf(reload_left,0,1)*PI)*0.48
@@ -602,11 +595,15 @@ func run_self_test() -> void:
 	set_physics_process(false)
 	var ok := true
 	ok = check(actors.size()==6,"six actors and team composition") and ok
+	ok = check(art.modules.size()>=30,"frontier kit and walkable layout imported") and ok
 	var rig := actors[1].get_node("Fighter") as Node3D
 	var rig_anim := rig.get_meta("animator",null) as AnimationPlayer
 	ok = check(rig_anim != null and rig_anim.has_animation("Ready") and rig_anim.has_animation("Stride"),"rigged character and two animation clips") and ok
 	ok = check(camera.current and player.is_on_floor(),"player camera and ground collision") and ok
 	ok = check(ammo==20 and remaining>0,"round initializes") and ok
+	var open_door:Dictionary=ray_hit(Vector3(-5.4,1.5,-1.6),Vector3(-7.3,1.5,-1.6),player)
+	var closed_wall:Dictionary=ray_hit(Vector3(-5.4,1.5,-8.0),Vector3(-7.3,1.5,-8.0),player)
+	ok = check(open_door.is_empty() and not closed_wall.is_empty(),"saloon doorway and solid storefront collision") and ok
 	var enemy: CharacterBody3D = actors[3]
 	enemy.position = player.position+Vector3(0,0,-5)
 	await get_tree().physics_frame

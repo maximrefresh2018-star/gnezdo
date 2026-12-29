@@ -8,11 +8,11 @@ def mat(name,c,rough,metal=0):
     p=m.node_tree.nodes.get('Principled BSDF');p.inputs['Base Color'].default_value=(*c,1);p.inputs['Roughness'].default_value=rough;p.inputs['Metallic'].default_value=metal
     return m
 dark=mat('Graphite polymer',(.032,.046,.054),.59,.05)
-gray=mat('Anodized titanium',(.22,.29,.31),.48,.55)
-gold=mat('Amber enamel',(.32,.23,.09),.50,.25)
-cyan=mat('Cool indicator',(.025,.54,.66),.31,.1)
+gray=mat('Anodized titanium',(.12,.14,.15),.40,.63)
+gold=mat('Amber enamel',(.42,.43,.41),.38,.55)
+cyan=mat('Cool indicator',(.64,.12,.05),.38,.1)
 rubber=mat('Textured grip',(.014,.019,.023),.88)
-steel=mat('Machined highlight',(.34,.41,.42),.34,.65)
+steel=mat('Machined highlight',(.56,.60,.59),.31,.65)
 def finish(o,n,m):
     o.name=n;o.data.materials.append(m);return o
 def box(n,pos,size,m,bev=.012,rot=(0,0,0)):

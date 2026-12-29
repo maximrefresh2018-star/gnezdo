@@ -10,3 +10,9 @@ Static geometry is merged by shared material after creation to reduce mobile dra
 
 ## Test
 Run bash tests/run-tests.sh. The Android CI also signs, installs and runs the APK on an isolated Android 14 emulator and captures lobby and match screenshots.
+
+## v0.3 — Copper Crossing
+Original frontier arena with covered storefronts, two walkable saloons,
+mezzanines and stairs, real wood/sand materials and warm interior lighting.
+Local co-op is not enabled; offline 3v3 bots remain the game mode.
+External CC0 geometry and materials are documented in assets/FRONTIER_LICENSE.txt.
