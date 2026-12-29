@@ -48,6 +48,8 @@ func _ready() -> void:
 		make_actor(1, false, p)
 	make_hud()
 	print("ARENA_SCENE_READY actors=",actors.size())
+	if DisplayServer.get_name() != "headless":
+		call_deferred("report_lobby_rendered")
 	if self_test:
 		auto_fire = false
 		begin_round()
@@ -57,6 +59,11 @@ func _ready() -> void:
 		auto_fire = false
 		begin_round()
 		call_deferred("run_sim_test")
+
+func report_lobby_rendered() -> void:
+	for i in range(3):
+		await RenderingServer.frame_post_draw
+	print("ARENA_LOBBY_RENDERED")
 
 func material(color: Color, rough := 0.85) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()

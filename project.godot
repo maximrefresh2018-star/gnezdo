@@ -3,6 +3,7 @@ config_version=5
 [application]
 config/name="Arena: Harbor Shift"
 config/icon="res://icon.svg"
+boot_splash/show_image=false
 run/main_scene="res://game/main.tscn"
 config/features=PackedStringArray("4.8", "GL Compatibility")
 [display]
@@ -16,7 +17,9 @@ window/handheld/orientation=0
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 textures/default_filters/use_nearest_mipmap_filter=false
-anti_aliasing/quality/msaa_3d=1
+anti_aliasing/quality/msaa_3d=0
+limits/opengl/max_lights_per_object=2
+limits/opengl/max_renderable_lights=4
 lights_and_shadows/directional_shadow/size=2048
 environment/defaults/default_clear_color=Color(0.35, 0.6, 0.75, 1)
 
