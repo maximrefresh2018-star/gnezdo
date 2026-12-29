@@ -13,13 +13,13 @@ const CADENCE := [.18,.7,1.05,.11]
 const RELOADS := [1.1,1.4,1.5,1.8]
 const DAMAGE := [25.0,45.0,65.0,15.0]
 const WEAPON_NAMES := ["КАРАБИН","ШТУРМ","ТОЧНОСТЬ","ПОДДЕРЖКА"]
-const WEAPON_ASSETS := ["emitter_carbine_v2_ao","emitter_close_v2_ao","emitter_precision_v2_ao","emitter_support_v2_ao"]
+const WEAPON_ASSETS := ["emitter_carbine_v3_ao","emitter_close_v2_ao","emitter_precision_v2_ao","emitter_support_v2_ao"]
 const ROUND_TIME := 300.0
 const HILL_LIMIT := 150
 const HILL_RADIUS := 3.5
 const HILL_POS := Vector3.ZERO
 const MAX_ARMOR := 50.0
-const SCORE_LIMIT := 15
+const SCORE_LIMIT := 35
 var actors: Array = []
 var art: RefCounted
 var material_cache := {}
@@ -101,6 +101,10 @@ const BENCHMARK_ROUTE := [Vector3(0,.12,10),Vector3(0,.12,3),Vector3(-2,.12,0),V
 var menu_page := "main"
 var paused := false
 var selected_weapon := 0
+var selected_mode := 0
+var selected_operative := 0
+var lobby_rig:Node3D
+var player_arms:Node3D
 var selected_skin := [0,0,0,0]
 var sensitivity_multiplier := 1.0
 var graphics_mode := 0
@@ -176,6 +180,12 @@ func _ready() -> void:
 		auto_fire = false
 		begin_round()
 		call_deferred("run_sim_test")
+	elif "--team-sim-test" in OS.get_cmdline_user_args():
+		self_test=true
+		objective_mode=false
+		auto_fire=false
+		begin_round()
+		call_deferred("run_team_sim_test")
 	elif "--visual-test" in OS.get_cmdline_user_args():
 		self_test=true
 		audio_volume=0.0
@@ -487,6 +497,10 @@ func make_fighter(a: CharacterBody3D, team: int) -> void:
 			if mat is StandardMaterial3D:
 				var own:=mat.duplicate() as StandardMaterial3D
 				own.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+				own.metallic=0.0
+				own.metallic_specular=.22
+				own.roughness=.86
+				own.normal_scale=.75
 				own.albedo_texture=load("res://assets/ranger_"+("f" if variant==0 else "m")+"_"+("a" if team==0 else "b")+".jpg")
 				if not OS.has_feature("mobile"): own.next_pass=outline
 				mi.set_surface_override_material(surf,own)
@@ -497,7 +511,7 @@ func make_fighter(a: CharacterBody3D, team: int) -> void:
 		animator.callback_mode_process=AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 		animator.play("Ready")
 		model.set_meta("animator",animator)
-	var emitter: Node3D = (load("res://assets/emitter_carbine_v2_lod.glb") as PackedScene).instantiate()
+	var emitter: Node3D = (load("res://assets/emitter_carbine_v3_lod.glb") as PackedScene).instantiate()
 	model.add_child(emitter)
 	emitter.rotation.y = PI
 	emitter.position = Vector3(.10,1.24 if variant==1 else 1.18,-.36)
@@ -547,10 +561,13 @@ func make_fighter(a: CharacterBody3D, team: int) -> void:
 	a.add_child(tag)
 
 func load_preferences() -> void:
-	if "--self-test" in OS.get_cmdline_user_args() or "--sim-test" in OS.get_cmdline_user_args() or "--visual-test" in OS.get_cmdline_user_args(): return
+	if "--self-test" in OS.get_cmdline_user_args() or "--sim-test" in OS.get_cmdline_user_args() or "--team-sim-test" in OS.get_cmdline_user_args() or "--visual-test" in OS.get_cmdline_user_args(): return
 	var cfg := ConfigFile.new()
 	if cfg.load(PREF_FILE)!=OK: return
 	selected_weapon=clampi(int(cfg.get_value("loadout","weapon",0)),0,3)
+	selected_operative=clampi(int(cfg.get_value("loadout","operative",0)),0,1)
+	selected_mode=clampi(int(cfg.get_value("match","mode",0)),0,1)
+	objective_mode=selected_mode==0
 	for i in range(4): selected_skin[i]=clampi(int(cfg.get_value("loadout","skin_%d"%i,0)),0,3)
 	sensitivity_multiplier=clampf(float(cfg.get_value("controls","sensitivity",1.0)),.5,2.0)
 	auto_fire=bool(cfg.get_value("controls","auto_fire",true))
@@ -558,12 +575,14 @@ func load_preferences() -> void:
 	show_fps=bool(cfg.get_value("graphics","show_fps",true))
 	audio_volume=clampf(float(cfg.get_value("audio","volume",.8)),0.0,1.0)
 	aim_assist=bool(cfg.get_value("controls","aim_assist",true))
-	print("ARENA_PREFS_LOADED weapon=",selected_weapon," skin=",selected_skin[selected_weapon]," sensitivity=",sensitivity_multiplier)
+	print("ARENA_PREFS_LOADED weapon=",selected_weapon," skin=",selected_skin[selected_weapon]," sensitivity=",sensitivity_multiplier," mode=",selected_mode," operative=",selected_operative)
 
 func save_preferences() -> void:
 	if self_test: return
 	var cfg := ConfigFile.new()
 	cfg.set_value("loadout","weapon",selected_weapon)
+	cfg.set_value("loadout","operative",selected_operative)
+	cfg.set_value("match","mode",selected_mode)
 	for i in range(4): cfg.set_value("loadout","skin_%d"%i,selected_skin[i])
 	cfg.set_value("controls","sensitivity",sensitivity_multiplier)
 	cfg.set_value("controls","auto_fire",auto_fire)
@@ -573,7 +592,7 @@ func save_preferences() -> void:
 	cfg.set_value("controls","aim_assist",aim_assist)
 	var error := cfg.save(PREF_FILE)
 	if error!=OK: push_warning("Could not save arena preferences")
-	else: print("ARENA_PREFS_SAVED weapon=",selected_weapon," skin=",selected_skin[selected_weapon]," quality=",graphics_mode)
+	else: print("ARENA_PREFS_SAVED weapon=",selected_weapon," skin=",selected_skin[selected_weapon]," quality=",graphics_mode," mode=",selected_mode," operative=",selected_operative)
 
 func setup_impacts() -> void:
 	var shape:=SphereMesh.new()
@@ -740,7 +759,7 @@ func refresh_preview() -> void:
 		preview_emitter.queue_free()
 	preview_emitter=new_emitter(selected_weapon)
 	lobby_figure.add_child(preview_emitter)
-	preview_emitter.position=Vector3(0,1.29,.30)
+	preview_emitter.position=Vector3(0,1.29 if selected_operative==0 else 1.18,.30)
 	preview_emitter.scale=Vector3.ONE*.65
 	tint_emitter(preview_emitter,selected_skin[selected_weapon])
 	if not is_instance_valid(weapon_showcase):
@@ -788,7 +807,23 @@ func menu_action(action: String) -> void:
 		save_preferences()
 	else:
 		match action:
-			"play": begin_round()
+			"play":
+				objective_mode=selected_mode==0
+				begin_round()
+			"mode_control":
+				selected_mode=0
+				objective_mode=true
+				save_preferences()
+			"mode_team":
+				selected_mode=1
+				objective_mode=false
+				save_preferences()
+			"operative_next":
+				selected_operative=(selected_operative+1)%2
+				rebuild_lobby_operative()
+				refresh_preview()
+				update_player_operative()
+				save_preferences()
 			"benchmark": start_benchmark()
 			"resume": resume_round()
 			"exit": leave_round()
@@ -820,6 +855,7 @@ func benchmark_summary(frames: Array[float]) -> Vector2:
 
 func start_benchmark() -> void:
 	if active: return
+	objective_mode=selected_mode==0
 	begin_round()
 	start_deadline=0
 	start_delay=0.0
@@ -935,11 +971,12 @@ func make_weapon() -> void:
 	weapon_model = weapons[0]
 	secondary_model = weapons[1]
 	var arms := (load("res://assets/view_arms_v2_ao.glb") as PackedScene).instantiate() as Node3D
+	player_arms=arms
 	gun.add_child(arms)
 	arms.rotation.y = PI
 	arms.position = weapon_model.position
 	arms.scale = weapon_model.scale
-	flash = ball(gun,Vector3(0,0.03,-0.68),Vector3(0.12,0.10,0.16),Color("#ffe49d"))
+	flash = ball(gun,Vector3(0,0.03,-0.76),Vector3(0.12,0.10,0.16),Color("#ffe49d"))
 	flash.material_override = flash.material_override.duplicate()
 	var fm := flash.material_override as StandardMaterial3D
 	fm.emission_enabled = true
@@ -954,6 +991,45 @@ func make_weapon() -> void:
 				mat.ao_light_affect=.22
 				mat.ao_on_uv2=true
 
+func update_player_operative() -> void:
+	if not is_instance_valid(player_arms):return
+	for child in player_arms.find_children("*","MeshInstance3D",true,false):
+		var mi:=child as MeshInstance3D
+		for i in range(mi.mesh.get_surface_count()):
+			var mat:=mi.mesh.surface_get_material(i) as StandardMaterial3D
+			if mat and "slate tactical cotton" in mat.resource_name.to_lower():
+				var own:=mat.duplicate() as StandardMaterial3D
+				if selected_operative==1:
+					own.albedo_texture=load("res://assets/operative_teal_fabric.jpg")
+					own.albedo_color=Color.WHITE
+				mi.set_surface_override_material(i,own)
+
+func rebuild_lobby_operative() -> void:
+	if not is_instance_valid(lobby_figure):return
+	if is_instance_valid(lobby_rig):
+		lobby_figure.remove_child(lobby_rig)
+		lobby_rig.queue_free()
+	var sex:="m" if selected_operative==0 else "f"
+	lobby_rig=(load("res://assets/ranger_"+sex+".glb") as PackedScene).instantiate() as Node3D
+	lobby_figure.add_child(lobby_rig)
+	lobby_rig.scale=Vector3.ONE*(1.055 if selected_operative==1 else 1.0)
+	for child in lobby_rig.find_children("*","MeshInstance3D",true,false):
+		var mi:=child as MeshInstance3D
+		for i in range(mi.mesh.get_surface_count()):
+			var mat:=mi.mesh.surface_get_material(i) as StandardMaterial3D
+			if mat:
+				var own:=mat.duplicate() as StandardMaterial3D
+				own.albedo_texture=load("res://assets/ranger_"+sex+"_a.jpg")
+				own.metallic=0.0
+				own.metallic_specular=.22
+				own.roughness=.86
+				own.normal_scale=.75
+				mi.set_surface_override_material(i,own)
+	var animator:=lobby_rig.find_child("AnimationPlayer",true,false) as AnimationPlayer
+	if animator:
+		animator.get_animation("Ready").loop_mode=Animation.LOOP_LINEAR
+		animator.play("Ready")
+
 func make_lobby_display() -> void:
 	# The showcase uses the actual saloon interior, then begin_round restores the spawn.
 	player.position=Vector3(-1.5,0.12,6.8)
@@ -961,7 +1037,7 @@ func make_lobby_display() -> void:
 	lobby_figure = Node3D.new()
 	camera.add_child(lobby_figure)
 	lobby_figure.position = Vector3(1.20,-1.23,-2.36)
-	lobby_figure.rotation.y = -.48
+	lobby_figure.rotation.y = -.82
 	var base := CylinderMesh.new()
 	base.top_radius = .44
 	base.bottom_radius = .53
@@ -974,13 +1050,9 @@ func make_lobby_display() -> void:
 	trim.height = .05
 	trim.radial_segments = 24
 	mesh(lobby_figure,trim,Vector3(0,-.045,0),Color("#76a1a5"))
-	var figure: Node3D = (load("res://assets/ranger_m.glb") as PackedScene).instantiate()
-	lobby_figure.add_child(figure)
-	var animator := figure.find_child("AnimationPlayer",true,false) as AnimationPlayer
-	if animator:
-		animator.get_animation("Ready").loop_mode = Animation.LOOP_LINEAR
-		animator.play("Ready")
+	rebuild_lobby_operative()
 	refresh_preview()
+	update_player_operative()
 	var fill:=OmniLight3D.new()
 	lobby_figure.add_child(fill)
 	fill.position=Vector3(-1.0,1.75,1.48)
@@ -1061,7 +1133,7 @@ func reset_actor(a: CharacterBody3D) -> void:
 	a.visible = true
 	a.collision_layer = 2
 	a.set_meta("health",100.0)
-	a.set_meta("armor",MAX_ARMOR if objective_mode else 0.0)
+	a.set_meta("armor",MAX_ARMOR)
 	a.set_meta("respawn",0.0)
 	if a == player:
 		weapon_slot=selected_weapon
@@ -1076,7 +1148,7 @@ func reset_actor(a: CharacterBody3D) -> void:
 		shot_kick=0.0
 		look_sway=Vector2.ZERO
 		step_distance=0.0
-		flash.position.z=[-.684,-.579,-.787,-.737][weapon_slot]
+		flash.position.z=[-.762,-.579,-.787,-.737][weapon_slot]
 		reload_left = 0.0
 		fire_left = 0.0
 		camera.rotation.x = 0.0
@@ -1103,7 +1175,7 @@ func damage(target: CharacterBody3D, amount: float, source_team: int, source_pos
 		sound_event("damage",.5)
 	if health <= 0.0:
 		score[source_team] += 3 if objective_mode else 1
-		feed = "СИНИЕ +3" if source_team==0 else "ОРАНЖЕВЫЕ +3"
+		feed = ("СИНИЕ" if source_team==0 else "ОРАНЖЕВЫЕ")+" +"+str(3 if objective_mode else 1)
 		feed_time=1.6
 		target.set_meta("respawn",2.5)
 		if target==player:
@@ -1163,7 +1235,7 @@ func switch_weapon() -> void:
 	for i in range(weapons.size()): weapons[i].visible=i==weapon_slot
 	weapon_change = .24
 	sound_event("swap",.7)
-	flash.position.z=[-.684,-.579,-.787,-.737][weapon_slot]
+	flash.position.z=[-.762,-.579,-.787,-.737][weapon_slot]
 	if ammo==0: reload_weapon()
 
 func use_medkit() -> void:
@@ -1269,6 +1341,10 @@ func bot_think(a: CharacterBody3D) -> void:
 		target=Vector3(-side*5.0,0,side*7.0)
 	else:
 		target=Vector3(side*1.6,0,side*1.2)
+	if not objective_mode and is_instance_valid(enemy):
+		if role!="flank" or a.position.z*side<0.0:
+			target=enemy.position
+			if not seen:target+=Vector3(lane*2.2,0,side*1.50)
 	if seen:
 		var distance := a.position.distance_to(enemy.position)
 		if distance<14.0 and (role!="flank" or a.position.z*side<0.0 or distance<7.5):
@@ -1306,6 +1382,21 @@ func bot_think(a: CharacterBody3D) -> void:
 				a.set_meta("cover_until",ROUND_TIME-remaining+1.35)
 		elif distance>14.0 and role!="flank":
 			target=enemy.position
+	# Keep local squad spacing even during an otherwise stationary exchange.
+	if state=="engage":
+		var gap:=Vector3.ZERO
+		for mate in actors:
+			if mate!=a and alive(mate) and mate.get_meta("team")==a.get_meta("team"):
+				var offset:Vector3=(a.position-mate.position).slide(Vector3.UP)
+				if offset.length_squared()<3.24 and offset.length_squared()>.02:
+					gap+=offset.normalized()*(1.8-offset.length())
+		if gap.length()>.28:
+			var candidate:=a.position+gap.normalized()*1.25
+			if world_clear(a.position,candidate):
+				state="shift"
+				target=candidate
+				a.set_meta("shift_goal",candidate)
+				a.set_meta("shift_until",ROUND_TIME-remaining+.55)
 	if ROUND_TIME-remaining<float(a.get_meta("cover_until",0.0)):
 		target=a.get_meta("cover_goal")
 		state="cover"
@@ -1354,7 +1445,8 @@ func bot_tick(a: CharacterBody3D,delta: float) -> void:
 		else:
 			direction=old_dir
 		a.set_meta("steer_timer",steer_timer)
-		desired=direction*(1.9 if state=="shift" else 2.8)
+		var pace:=3.40 if a.get_meta("role")=="flank" else (2.95 if a.get_meta("role")=="support" else 3.18)
+		desired=direction*(2.0 if state=="shift" else pace)
 	var horizontal := Vector3(a.velocity.x,0,a.velocity.z).move_toward(desired,delta*13.0)
 	a.velocity=horizontal+Vector3.UP*maxf(a.velocity.y-9.8*delta,-12.0)
 	a.move_and_slide()
@@ -1375,7 +1467,7 @@ func bot_tick(a: CharacterBody3D,delta: float) -> void:
 	if speed<.10 and is_instance_valid(enemy):
 		heading=(enemy.position-a.position).slide(Vector3.UP).normalized()
 	if heading.length_squared()>.01:
-		a.rotation.y=lerp_angle(a.rotation.y,atan2(-heading.x,-heading.z),minf(delta*13,1.0))
+		a.rotation.y=lerp_angle(a.rotation.y,atan2(-heading.x,-heading.z),minf(delta*(9.0 if speed>.10 else 13.0),1.0))
 	var delay := float(a.get_meta("delay"))-delta
 	if is_instance_valid(enemy) and alive(enemy) and bool(a.get_meta("seen")) and speed<.7 and delay<=0 and visible_enemy(a,enemy):
 		damage(enemy,11.0,int(a.get_meta("team")),a.position)
@@ -1390,8 +1482,11 @@ func bot_tick(a: CharacterBody3D,delta: float) -> void:
 	var model := a.get_node("Fighter") as Node3D
 	var animator := model.get_meta("animator",null) as AnimationPlayer
 	if animator:
-		var clip := "Ready" if speed<.10 else ("Walk" if speed<1.9 else "Stride")
-		if animator.current_animation != clip: animator.play(clip,.10)
+		var prior:=animator.current_animation
+		var clip:="Ready"
+		if speed>(.16 if prior=="Ready" else .075):
+			clip="Stride" if speed>(1.65 if prior=="Stride" else 2.10) else "Walk"
+		if prior != clip: animator.play(clip,.16)
 		var nominal := 1.4 if clip=="Walk" else 2.8
 		animator.speed_scale=1.0 if clip=="Ready" else clampf(speed/(nominal*(1.055 if int(a.get_meta("rig_variant",1))==0 else 1.0)),.1,1.7)
 		# Near characters remain at 60Hz. At a distance reduce animation work
@@ -1417,7 +1512,7 @@ func follow_bot_hands(model:Node3D) -> void:
 	var r:=model.to_local(skeleton.to_global(skeleton.get_bone_global_pose(right).origin))
 	prop.position=(l+r)*.5+Vector3(.09,.025,-.05)
 	var f:=model.get_node_or_null("BotPulseFlash") as MeshInstance3D
-	if f:f.position=prop.position+Vector3(0,.04,-.42)
+	if f:f.position=prop.position+Vector3(0,.04,-.48)
 
 func _process(_delta: float) -> void:
 	if not active or paused or DisplayServer.get_name()=="headless":
@@ -1664,6 +1759,11 @@ func run_visual_test() -> void:
 	# come from the normal gameplay simulation. Never label staging as a match test.
 	var ok:=true
 	ok=(await save_visual_frame("lobby")) and ok
+	menu_action("operative_next")
+	menu_action("mode_team")
+	ok=(await save_visual_frame("lobby-operative-team")) and ok
+	menu_action("operative_next")
+	menu_action("mode_control")
 	menu_action("arsenal")
 	ok=(await save_visual_frame("armory")) and ok
 	menu_action("weapon_2")
@@ -1746,6 +1846,12 @@ func run_visual_test() -> void:
 	player.reset_physics_interpolation()
 	camera.reset_physics_interpolation()
 	ok=(await save_visual_frame("staged-saloon-interior")) and ok
+	player.position=Vector3(17.5,.12,-7.0)
+	player.rotation.y=-.24
+	camera.rotation.x=.02
+	player.reset_physics_interpolation()
+	camera.reset_physics_interpolation()
+	ok=(await save_visual_frame("staged-rail-spur")) and ok
 	player.position=outside_pos
 	player.rotation.y=outside_yaw
 	camera.rotation.x=pitch
@@ -1859,15 +1965,15 @@ func run_self_test() -> void:
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	ok = check(shoot(true) and ammo==26,"shoot consumes ammo through actual raycast") and ok
-	ok = check(float(enemy.get_meta("health"))==75.0,"raycast damages enemy") and ok
-	damage(enemy,75,0)
+	ok = check(float(enemy.get_meta("health"))==100.0 and float(enemy.get_meta("armor"))==25.0,"raycast damages enemy armor") and ok
+	damage(enemy,125,0)
 	ok = check(score[0]==1 and not alive(enemy),"elimination and score") and ok
 	reset_actor(enemy)
 	ok = check(alive(enemy) and enemy.collision_layer==2,"respawn restores health and collision") and ok
 	reload_weapon()
 	ok = check(reload_left>0,"reload starts") and ok
-	score[0]=14
-	damage(enemy,100,0)
+	score[0]=SCORE_LIMIT-1
+	damage(enemy,150,0)
 	ok = check(finished and not active,"round completes at score limit") and ok
 	begin_round()
 	ok = check(active and score==[0,0],"restart resets state") and ok
@@ -1926,6 +2032,17 @@ func run_self_test() -> void:
 	ok = check(benchmark_active and active and benchmark_input().length()>.5,"automated real-match benchmark starts") and ok
 	finish_benchmark(true)
 	ok = check(not active and not benchmark_active and menu_page=="settings","benchmark cancellation returns settings") and ok
+	menu_action("back")
+	menu_action("mode_team")
+	menu_action("play")
+	ok=check(active and not objective_mode and not capture_ring.visible and float(player.get_meta("armor"))==MAX_ARMOR,"selectable 4v4 team battle has its own scoring and armor") and ok
+	leave_round()
+	menu_action("mode_control")
+	menu_action("operative_next")
+	ok=check(selected_mode==0 and selected_operative==1 and is_instance_valid(lobby_rig),"selectable operative and capture mode") and ok
+	menu_action("operative_next")
+	ok=check(selected_operative==0 and is_instance_valid(player_arms),"operative selection updates actual cosmetic sleeves") and ok
+
 	print("ARENA_SELF_TEST "+("PASS" if ok else "FAIL"))
 	get_tree().quit(0 if ok else 1)
 
@@ -1988,4 +2105,28 @@ func run_sim_test() -> void:
 		await get_tree().physics_frame
 	ok = check(finished and not active,"timer ends match") and ok
 	print("ARENA_SIM_TEST "+("PASS" if ok else "FAIL"))
+	get_tree().quit(0 if ok else 1)
+
+func run_team_sim_test() -> void:
+	var approached:=false
+	var spread:=false
+	var scored:=false
+	for i in range(1800):
+		await get_tree().physics_frame
+		if i%30==0:
+			var near:Array[Vector3]=[]
+			for a in actors:
+				if a!=player and alive(a) and absf(a.position.z)<14:
+					near.append(a.position)
+			if near.size()>=4 and i>360:
+				approached=true
+				for p in near:
+					for q in near:
+						if p.distance_to(q)>12.0:spread=true
+			if score[0]+score[1]>0:scored=true
+		if finished:break
+	var ok:=check(not objective_mode and not capture_ring.visible,"team battle has no capture objective")
+	ok=check(approached and spread,"team battle uses separated arena routes") and ok
+	ok=check(scored,"bots complete actual team eliminations") and ok
+	print("ARENA_TEAM_SIM_TEST "+("PASS" if ok else "FAIL"))
 	get_tree().quit(0 if ok else 1)

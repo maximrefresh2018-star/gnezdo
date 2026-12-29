@@ -271,6 +271,58 @@ func wagon_cover(p:Vector3,angle:float) -> void:
 	cover_anchor(p,s)
 	shadow_at(p,3.5,4.9,angle)
 	premium_grass_positions.append(p+Vector3(1.16,0,1.35))
+# Original railroad scenery breaks up the side routes. The rails are flush
+# decorative surfaces; a compact cargo trolley is genuine navigable cover.
+func rail_spur(p:Vector3,length:float) -> void:
+	var root:=Node3D.new()
+	arena.add_child(root)
+	root.position=p
+	for j in range(int(length/.74)):
+		var z:float=-length*.5+float(j)*.74+.40
+		timber(root,Vector3(0,.026,z),Vector3(1.72,.05,.22),Color("#8c7764"),Vector3.ZERO,"dark")
+	for x in [-.60,.60]:
+		arena.box(root,Vector3(x,.043,0),Vector3(.085,.075,length),Color("#67574c"))
+		arena.box(root,Vector3(x,.069,0),Vector3(.052,.031,length),Color("#8e8175"))
+	# Stop blocks at rail ends are outside traffic.
+	for z in [-length*.5+.15,length*.5-.15]:
+		timber(root,Vector3(0,.09,z),Vector3(1.60,.12,.17),DARK_WOOD,Vector3.ZERO,"dark")
+
+func cargo_trolley(p:Vector3) -> void:
+	var root:=Node3D.new()
+	arena.add_child(root)
+	root.position=p
+	var iron:=Color("#484441")
+	var rim:=CylinderMesh.new()
+	rim.top_radius=.29
+	rim.bottom_radius=.29
+	rim.height=.14
+	rim.radial_segments=18
+	var hub:=CylinderMesh.new()
+	hub.top_radius=.105
+	hub.bottom_radius=.105
+	hub.height=.17
+	hub.radial_segments=12
+	for x in [-.67,.67]:
+		for z in [-.83,.83]:
+			arena.mesh(root,rim,Vector3(x,.30,z),iron,Vector3(0,0,90))
+			arena.mesh(root,hub,Vector3(x+signf(x)*.04,.30,z),Color("#8f7863"),Vector3(0,0,90))
+	timber(root,Vector3(0,.48,0),Vector3(1.50,.24,2.50),DARK_WOOD,Vector3.ZERO,"dark")
+	timber(root,Vector3(0,.66,0),Vector3(1.48,.15,2.46),WOOD)
+	for x in [-.73,.73]:
+		timber(root,Vector3(x,.93,0),Vector3(.11,.50,2.5),Color("#af8762"),Vector3.ZERO,"wood")
+		for z in [-1.12,-.36,.36,1.12]:
+			timber(root,Vector3(x,.93,z),Vector3(.145,.53,.095),DARK_WOOD,Vector3.ZERO,"dark")
+	for z in [-1.20,1.20]:
+		timber(root,Vector3(0,.93,z),Vector3(1.47,.50,.10),WOOD)
+		timber(root,Vector3(0,1.18,z),Vector3(1.53,.095,.16),TRIM)
+	for x in [-.35,.35]:
+		timber(root,Vector3(x,1.0,.22),Vector3(.59,.51,.85),Color("#8e6e4a"),Vector3.ZERO,"wood")
+		timber(root,Vector3(x,1.29,.22),Vector3(.63,.08,.91),TRIM)
+	arena.box(root,Vector3(0,1.20,-.77),Vector3(1.13,.14,.70),Color("#5a5448"))
+	collision(p+Vector3.UP*.65,Vector3(1.53,1.30,2.56))
+	cover_anchor(p,Vector3(1.53,1.30,2.56))
+	shadow_at(p,2.3,3.3)
+
 func fence_run(p:Vector3,length:float,angle:float) -> void:
 	var n:=Node3D.new()
 	arena.add_child(n)
@@ -840,6 +892,11 @@ func setup_world() -> void:
 			cover_barrel(Vector3(side*7.0,0,z),1.05)
 	wagon_cover(Vector3(-5.4,0,1.3),12)
 	wagon_cover(Vector3(5.2,0,3.8),-12)
+	# Railway-side cover adds a distinct landmark to both outer lanes.
+	rail_spur(Vector3(19.9,0,-13.0),13.5)
+	rail_spur(Vector3(-19.9,0,13.0),13.5)
+	cargo_trolley(Vector3(19.9,0,-13.1))
+	cargo_trolley(Vector3(-19.9,0,13.1))
 	# Original site details: crates, bales, warm storefront lamps, banners,
 	# street props and staggered walkways. Spawn corridors remain clear.
 	for p in [Vector3(-5.0,0,4.1),Vector3(5.1,0,-4.4),Vector3(-7.3,0,-5.7),Vector3(7.5,0,5.5)]:

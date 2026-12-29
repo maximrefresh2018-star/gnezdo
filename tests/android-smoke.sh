@@ -53,6 +53,9 @@ tap_menu() {
   done
   echo "Missing menu action: $action"; return 1
 }
+tap_menu 30 40 mode_team
+tap_menu 12 40 mode_control
+tap_menu 86 7 operative_next
 tap_menu 20 74 arsenal
 sleep 3
 adb exec-out screencap -p > build/evidence/arsenal.png
@@ -74,9 +77,9 @@ adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1
 for i in {1..20}; do
   sleep 3
   adb logcat -d > build/evidence/logcat.txt
-  if grep -q 'ARENA_PREFS_LOADED weapon=0 skin=1 sensitivity=1.1' build/evidence/logcat.txt; then break; fi
+  if grep -q 'ARENA_PREFS_LOADED weapon=0 skin=1 sensitivity=1.1 mode=0 operative=1' build/evidence/logcat.txt; then break; fi
 done
-grep -q 'ARENA_PREFS_LOADED weapon=0 skin=1 sensitivity=1.1' build/evidence/logcat.txt
+grep -q 'ARENA_PREFS_LOADED weapon=0 skin=1 sensitivity=1.1 mode=0 operative=1' build/evidence/logcat.txt
 sleep 5
 for i in {1..10}; do
   adb shell input tap "$((W*20/100))" "$((H*64/100))"

@@ -19,3 +19,5 @@ emitter_carbine_v2_lod.glb: baked, decimated derivative of the original v2 game 
 v0.7.2 visual-only derivatives: *_v2_ao.glb and view_arms_v2_ao.glb add local occlusion to the original project models. emitter_carbine_v2_lod.glb is updated with a normalized single albedo atlas after decimation. See tools/bake_premium_occlusion.py, tools/bake_premium_atlas.py and tools/fix_baked_uv_sets.py.
 
 v0.7.3 softens the previously generated local contact-shading textures to avoid dark UV gutters at lower mip levels (tools/soften_local_ao.py). Decorative meshes and original visual designs remain unchanged.
+
+v0.7.4 emitter_carbine_v3_ao.glb and emitter_carbine_v3_lod.glb are purely decorative silhouette variants of the original project game model; tools/slim_visual_prop.py preserves materials, UVs and hand-area geometry. No external model or functional design data were used.

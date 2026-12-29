@@ -44,11 +44,9 @@ func render_menu() -> void:
 		label_at("COPPER CROSSING",Vector2(56,147),31,ORANGE)
 		label_at("ОФЛАЙН • КОМАНДНЫЙ МАТЧ",Vector2(56,194),18,DIM)
 		draw_line(Vector2(56,216),Vector2(s.x*.39,216),Color(.34,.55,.59,.65),2)
-		card(Rect2(56,233,s.x*.34,90),Color(.06,.13,.17,.84),12)
-		draw_arc(Vector2(86,276),18,0,TAU,32,BLUE,3,true)
-		label_at("A",Vector2(79,284),23,BLUE)
-		label_at("КОНТРОЛЬ ТОЧКИ",Vector2(118,269),23)
-		label_at("4 × 4  •  МЕДНЫЙ ПЕРЕВАЛ",Vector2(118,299),16,DIM)
+		label_at("РЕЖИМ 4 × 4   •   БОТЫ",Vector2(56,245),16,DIM)
+		button("mode_control",Rect2(56,257,s.x*.162,62),"КОНТРОЛЬ",arena.selected_mode==0,18)
+		button("mode_team",Rect2(56+s.x*.177,257,s.x*.163,62),"КОМАНДНЫЙ",arena.selected_mode==1,16)
 		if arena.finished:
 			var title: String="ПОБЕДА" if arena.score[0]>arena.score[1] else ("НИЧЬЯ" if arena.score[0]==arena.score[1] else "ПОРАЖЕНИЕ")
 			label_at(title+"   "+str(arena.score[0])+" : "+str(arena.score[1]),Vector2(56,354),26)
@@ -57,10 +55,9 @@ func render_menu() -> void:
 		button("play",Rect2(56,s.y*.59,s.x*.34,65),"НАЧАТЬ МАТЧ",true,27)
 		button("arsenal",Rect2(56,s.y*.70,s.x*.34,58),"ОРУЖЕЙНАЯ",false,23)
 		button("settings",Rect2(56,s.y*.80,s.x*.34,58),"НАСТРОЙКИ",false,23)
-		card(Rect2(s.x-310,24,280,56),BG)
-		label_at("ОПЕРАТИВНИК  /  07",Vector2(s.x-285,59),19)
+		button("operative_next",Rect2(s.x-332,23,302,58),("РЕЙНДЖЕР" if arena.selected_operative==0 else "РАЗВЕДЧИК")+"   ↔",false,19)
 		label_at(arena.WEAPON_NAMES[arena.selected_weapon],Vector2(s.x*.57,s.y-48),24)
-		label_at("OFFLINE BUILD  /  v0.7.3",Vector2(56,s.y-28),15,DIM)
+		label_at("OFFLINE BUILD  /  v0.7.4",Vector2(56,s.y-28),15,DIM)
 	elif arena.menu_page=="arsenal":
 		draw_rect(Rect2(0,0,s.x*.52,s.y),Color(.02,.055,.075,.96))
 		label_at("ОРУЖЕЙНАЯ",Vector2(40,70),38)
@@ -171,7 +168,7 @@ func _draw() -> void:
 	for i in range(3):
 		draw_line(pause_p+Vector2(-13,-9+i*9),pause_p+Vector2(13,-9+i*9),LIGHT,3,true)
 	label_at("COPPER CROSSING",Vector2(89,31),17,LIGHT)
-	label_at("4×4 • ОФЛАЙН",Vector2(89,52),12,DIM)
+	label_at("4×4 • "+("КОНТРОЛЬ" if arena.objective_mode else "КОМАНДНЫЙ"),Vector2(89,52),12,DIM)
 	if arena.show_fps: label_at("FPS —" if arena.fps<0 else "%d FPS"%int(arena.fps),Vector2(89,73),14,DIM if arena.fps<0 else (BLUE if arena.fps>=55 else ORANGE))
 	if arena.benchmark_active:
 		card(Rect2(20,88,215,32),BG,8)
@@ -187,6 +184,8 @@ func _draw() -> void:
 		central(status,122,15,color)
 		if arena.feed_time>0:
 			central(arena.feed,mid.y-92,18,color)
+	elif arena.feed_time>0:
+		central(arena.feed,mid.y-92,18,LIGHT)
 	var hp:=float(arena.player.get_meta("health",100))
 	var armor:=float(arena.player.get_meta("armor",0))
 	# Slim, independent health/armor tracks, sharing the target's bottom layout.

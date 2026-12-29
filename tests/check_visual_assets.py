@@ -9,7 +9,7 @@ def doc(name):
     n,kind=struct.unpack_from('<II',x,12)
     assert kind==0x4e4f534a
     return json.loads(x[20:20+n])
-for name in ['premium_saloon_walkable_ao.glb','premium_wagon_ao.glb','emitter_carbine_v2_ao.glb','emitter_close_v2_ao.glb','emitter_precision_v2_ao.glb','emitter_support_v2_ao.glb','view_arms_v2_ao.glb']:
+for name in ['premium_saloon_walkable_ao.glb','premium_wagon_ao.glb','emitter_carbine_v3_ao.glb','emitter_close_v2_ao.glb','emitter_precision_v2_ao.glb','emitter_support_v2_ao.glb','view_arms_v2_ao.glb']:
     j=doc(name)
     for m in j['materials']:
         assert m['occlusionTexture']['texCoord']==1,name
@@ -20,7 +20,7 @@ for name in ['premium_saloon_walkable_ao.glb','premium_wagon_ao.glb','emitter_ca
             assert 'TEXCOORD_0' in a and 'TEXCOORD_1' in a and 'TEXCOORD_2' not in a,name
             assert a['TEXCOORD_0']!=a['TEXCOORD_1'],name
     print('PASS UV0 color, UV1 local AO',name)
-for name in ['emitter_carbine_v2_lod.glb','premium_hotel_atlas.glb','premium_trade_atlas.glb']:
+for name in ['emitter_carbine_v3_lod.glb','premium_hotel_atlas.glb','premium_trade_atlas.glb']:
     j=doc(name)
     assert len(j['materials'])==1,name
     assert j['materials'][0]['pbrMetallicRoughness']['baseColorTexture'].get('texCoord',0)==0,name
