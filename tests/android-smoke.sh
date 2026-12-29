@@ -122,7 +122,7 @@ grep -q 'ARENA_PREFS_SAVED weapon=0 skin=1' build/evidence/logcat.txt
 grep -q 'ARENA_AIM_CHANGED true' build/evidence/logcat.txt
 grep -q 'ARENA_WEAPON_SLOT 1' build/evidence/logcat.txt
 # Check game/runtime errors (not unrelated emulator/system app messages).
-if grep -E 'ANR in com\.arenafps\.harborshift|godot.*(SCRIPT ERROR|Parse Error|Failed to load script|Program linking failed)' build/evidence/logcat.txt; then exit 1; fi
+if grep -E 'ANR in com\.arenafps\.harborshift|godot.*(SCRIPT ERROR|Parse Error|Failed to load script|Failed loading resource|Failed to load resource|Resource file not found|Program linking failed)' build/evidence/logcat.txt; then exit 1; fi
 grep 'ARENA_PROFILE fps=' build/evidence/logcat.txt > build/evidence/frame-profile.txt
 echo 'ARENA_ANDROID_SMOKE PASS'
 

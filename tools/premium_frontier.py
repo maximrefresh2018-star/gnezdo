@@ -40,6 +40,7 @@ material('canvas',texture='premium_canvas.jpg')
 material('leaf',(.16,.27,.075))
 material('flower',(.7,.29,.035))
 material('rope',(.30,.19,.095))
+material('poster',texture='copper_poster.jpg')
 
 class Mesh:
  def __init__(self): self.v=[];self.f=[];self.uv=[];self.mi=[]; self.names=[]
@@ -110,32 +111,94 @@ def lamp(m,x,y,z):
 
 def saloon():
  m=Mesh();front=2.65; w=10.0
- # Real recessed centre doorway, dark inner surface rather than wallpaper.
- m.box((0,3.1,-1.20),(9.8,6.2,7.15),'teal')
- # overlay facade slightly forward, central opening visually recessed with deep jambs
- m.box((0,1.23,2.43),(2.35,2.46,.10),'black')
- m.boardfront((0,1.28,2.487),(2.30,2.51),'interior')
- m.box((0,2.67,2.72),(2.6,.3,.25),'dark');m.box((0,2.89,2.83),(2.88,.16,.31),'trim')
- for x in [-1.23,1.23]:m.box((x,1.41,2.82),(.22,2.82,.35),'trim')
- # paired waist-level saloon gates and crafted slatted panels
- for x in [-.65,.65]:
-  m.box((x,.94,2.71),(1.04,.80,.09),'wood')
-  for u in [-.48,.48]:m.box((x+u,.94,2.79),(.085,.85,.08),'trim')
-  for y in [.55,1.33]:m.box((x,y,2.78),(1.04,.11,.08),'trim')
-  for y in [.69,.81,.93,1.05,1.17]:m.box((x,y,2.76),(.85,.060,.055),'dark')
+ # Real walkable lower-floor shell with aligned front and rear openings.
+ # Upper storey remains an exterior set; interior floor is flush with arena.
+ m.box((0,4.62,-1.20),(9.8,3.16,7.15),'teal')
+ for z in [2.38,-4.76]:
+  for x in [-3.10,3.10]:m.box((x,1.35,z),(3.58,2.7,.26),'teal')
+  m.box((0,2.88,z),(9.80,.34,.26),'teal')
+ for x in [-4.78,4.78]:
+  m.box((x,1.52,-1.14),(.24,3.04,7.15),'wood')
+ for z in [2.58,-4.91]:
+  for x in [-1.34,1.34]:
+   m.box((x,1.35,z),(.20,2.70,.30),'trim')
+   m.box((x,.15,z),(.28,.26,.34),'dark')
+  m.box((0,2.76,z),(2.88,.18,.35),'trim')
+ # Both front gates are visibly open; no invisible doorway blocker.
+ for x,rot in [(-1.16,-77),(1.16,77)]:
+  m.box((x,.96,2.99),(1.04,.80,.095),'wood',rot)
+  for y in [.56,1.35]:m.box((x,y,2.99),(1.06,.105,.12),'trim',rot)
+  for y in [.69,.81,.93,1.05,1.17]:m.box((x,y,3.01),(.85,.055,.05),'dark',rot)
  for x in [-3.42,3.42]:framed_window(m,x,1.68,2.59,1.23,1.55)
  for x in [-3.55,-1.25,1.25,3.55]:framed_window(m,x,4.63,2.6,1.05,1.58)
- # stone plinth and broad porch, boards have correct physical texel density
- m.box((0,.10,.90),(10.1,.2,7.1),'stone');m.box((0,.225,3.54),(10.25,.18,1.84),'wood')
- for z,y in [(4.58,.07),(4.36,.14)]:m.box((0,y,z),(10.26,.14,.34),'trim')
+ # Real flush wooden floor and porch; timber ceiling separates the upper shell.
+ m.box((0,.018,-.92),(9.78,.036,7.34),'wood');m.box((0,.016,3.51),(10.25,.032,2.03),'wood')
+ for z in [-3.8,-1.8,.2,2.05]:m.box((0,2.78,z),(9.60,.22,.21),'dark')
+ for x in [-4.42,4.42]:
+  m.box((x,.18,-1.15),(.18,.32,7.00),'trim')
+  m.box((x,2.59,-1.15),(.18,.17,7.00),'trim')
+ # Actual bar and shelves have full three-dimensional bottles, counter,
+ # carved panels and a separate walking lane down the middle.
+ m.box((-3.25,.57,-.62),(.80,1.14,3.34),'dark')
+ m.box((-3.25,1.17,-.62),(1.04,.15,3.58),'wood')
+ for z in [-1.90,-.73,.44]:
+  m.box((-2.81,.59,z),(.10,.82,.87),'trim')
+  m.box((-2.75,.59,z),(.045,.65,.66),'wood')
+ m.box((-4.34,1.57,-.64),(.32,1.74,3.5),'dark')
+ for y in [1.01,1.65,2.24]:
+  m.box((-4.13,y,-.64),(.56,.10,3.55),'wood')
+  for j in range(10):
+   zz=-2.10+j*.32;hh=.22+.09*random.random()
+   mat='glass' if j%3==0 else ('red' if j%3==1 else 'ochre')
+   m.lathe(-3.98,y+.05,zz,[(0,.060),(.03,.065),(hh*.62,.055),(hh*.77,.028),(hh,.024)],mat,7)
+   m.lathe(-3.98,y+.05+hh,zz,[(0,.025),(.04,.023)],'dark',7)
+ # Side table and solid benches form cover without blocking the main aisle.
+ m.box((3.10,.75,-.4),(1.30,.12,1.45),'wood')
+ for x in [2.59,3.61]:
+  for z in [-.96,.16]:m.box((x,.36,z),(.11,.72,.11),'dark')
+ m.box((3.72,.42,-.4),(.38,.84,1.50),'wood')
+ m.box((3.95,.94,-.4),(.10,.38,1.52),'trim')
+ # Warm original chandeliers, glowing ceramics and wall lamps in the room.
+ for z in [-2.7,.75]:
+  m.lathe(0,2.50,z,[(0,.42),(.07,.49),(.13,.49),(.19,.42)],'metal',14,caps=False)
+  m.box((0,2.68,z),(.055,.34,.055),'metal')
+  for j in range(6):
+   a=2*pi*j/6;x=.39*cos(a);zz=z+.39*sin(a)
+   m.lathe(x,2.58,zz,[(0,.075),(.07,.085),(.22,.047),(.24,.041)],'light',8)
+ for x in [-4.55,4.55]:
+  for z in [-3.55,1.74]:
+   lamp(m,x,2.18,z)
+ # A narrow dark back wall accent frames the open passage rather than
+ # disguising a solid box as an interior.
+ for x in [-2.65,2.65]:
+  m.boardfront((x,1.55,-4.57),(.82,1.06),'poster')
+  for y in [1.01,2.09]:m.box((x,y,-4.54),(.92,.075,.075),'dark')
+  for xx in [x-.44,x+.44]:m.box((xx,1.55,-4.54),(.075,1.15,.075),'dark')
  # two-story veranda, floor, underside fascia, posts, turned rail spindles
  m.box((0,3.07,3.52),(10.4,.26,2.02),'dark');m.box((0,3.22,3.54),(10.5,.115,2.11),'trim')
  for x in [-4.7,-1.57,1.57,4.7]:pillar(m,x,4.37,.31,3.0);pillar(m,x,4.37,3.28,5.98)
  for y,h in [(3.40,.12),(4.22,.14)]:m.box((0,y,4.37),(9.65,h,.16),'trim')
  for x in [-4.5+i*.28 for i in range(33)]:m.lathe(x,3.47,4.37,[(0,.047),(.08,.057),(.20,.046),(.36,.08),(.50,.045),(.65,.05)],'trim',8, caps=False)
  for x in [-4.68,4.68]:
-  for y in [3.41,4.22]:m.box((x,y,3.48),(.14,.12,1.85),'trim')
-  for z in [2.75,3.08,3.41,3.74,4.07]:m.lathe(x,3.47,z,[(0,.043),(.15,.052),(.35,.07),(.55,.045),(.65,.05)],'trim',8,caps=False)
+  length=1.85 if x<0 else .60;center=3.48 if x<0 else 2.88
+  for y in [3.41,4.22]:m.box((x,y,center),(.14,.12,length),'trim')
+  for z in ([2.75,3.08,3.41,3.74,4.07] if x<0 else [2.75,3.08]):
+   m.lathe(x,3.47,z,[(0,.043),(.15,.052),(.35,.07),(.55,.045),(.65,.05)],'trim',8,caps=False)
+ # Genuine exterior stair and upper landing, aligned to the game ramp.
+ for i in range(18):
+  t=i/17;z=-1.42+5.07*t;y=.08+3.13*t
+  m.box((5.52,y-.075,z),(1.44,.15,.34),'wood')
+  m.box((5.52,y-.045,z+.14),(1.48,.06,.065),'trim')
+ for x in [4.88,6.17]:
+  m.beam((x,.035,-1.55),(x,3.16,3.72),.16,.22,'dark')
+ m.box((5.52,3.13,4.12),(1.48,.17,.90),'wood')
+ for i in range(5):
+  t=i/4;z=-1.42+5.07*t;y=.08+3.13*t
+  m.box((6.22,y+.44,z),(.125,.88,.125),'trim')
+ m.beam((6.22,.96,-1.42),(6.22,4.09,3.65),.115,.13,'trim')
+ m.beam((6.22,.39,-1.42),(6.22,3.52,3.65),.085,.10,'trim')
+ for z in [3.70,4.40]:m.box((6.22,3.70,z),(.13,1.0,.13),'trim')
+ m.box((6.22,4.16,4.02),(.12,.12,.87),'trim')
  # roof cornice layers, mansard top and false front
  m.box((0,5.99,3.49),(10.55,.22,2.2),'dark');m.box((0,6.13,3.52),(10.72,.12,2.28),'trim')
  m.box((0,6.28,-1.1),(10.25,.24,7.5),'dark');m.box((0,6.45,-1.1),(10.48,.11,7.68),'trim')
@@ -291,4 +354,7 @@ def export(name,model):
  bpy.ops.export_scene.gltf(filepath=str(AS/(name+'.glb')),export_format='GLB',use_selection=True,export_materials='EXPORT',export_yup=True)
  print(name,'polygons',len(model.f),'materials',len(model.names));return o
 if __name__=='__main__':
- export('premium_saloon',saloon());export('premium_trade',storefront(False));export('premium_hotel',storefront(True));export('premium_wagon',wagon());export('premium_crate',crate());export('premium_barrel',barrel())
+ import sys
+ export('premium_saloon_walkable',saloon())
+ if 'saloon-only' not in sys.argv:
+  export('premium_trade',storefront(False));export('premium_hotel',storefront(True));export('premium_wagon',wagon());export('premium_crate',crate());export('premium_barrel',barrel())

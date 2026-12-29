@@ -9,7 +9,7 @@ def doc(name):
     n,kind=struct.unpack_from('<II',x,12)
     assert kind==0x4e4f534a
     return json.loads(x[20:20+n])
-for name in ['premium_saloon_ao.glb','premium_wagon_ao.glb','emitter_carbine_v2_ao.glb','emitter_close_v2_ao.glb','emitter_precision_v2_ao.glb','emitter_support_v2_ao.glb','view_arms_v2_ao.glb']:
+for name in ['premium_saloon_walkable_ao.glb','premium_wagon_ao.glb','emitter_carbine_v2_ao.glb','emitter_close_v2_ao.glb','emitter_precision_v2_ao.glb','emitter_support_v2_ao.glb','view_arms_v2_ao.glb']:
     j=doc(name)
     for m in j['materials']:
         assert m['occlusionTexture']['texCoord']==1,name

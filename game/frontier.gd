@@ -13,6 +13,7 @@ var cover_candidates: Array[Vector3] = []
 var contact_shadow_points: Array[Dictionary] = []
 var fallback_sun_shadow: MeshInstance3D
 var premium_grass_positions: Array[Vector3] = []
+var hero_salon_nodes:Array[Vector3]=[]
 const WOOD := Color("#bca080")
 const DARK_WOOD := Color("#8f725b")
 const TRIM := Color("#d0b38b")
@@ -130,7 +131,8 @@ func use_baked(id:String,p:Vector3,angle:float,scale_:float) -> Node3D:
 	var path:String="frontier_"+id+"_baked"
 	var premium:Dictionary={"saloon":"premium_saloon","store":"premium_trade","hotel":"premium_hotel","wagon":"premium_wagon","crate":"premium_crate","barrel":"premium_barrel"}
 	if premium.has(id) and absf(p.z)<34.0: path=premium[id]
-	if id in ["saloon","wagon"]: path=str(premium[id])+"_ao"
+	if id=="saloon":path="premium_saloon_walkable_ao"
+	elif id=="wagon":path="premium_wagon_ao"
 	if id in ["hotel","store"] and (absf(p.z)>23 or absf(p.x)>20) and ResourceLoader.exists("res://assets/"+str(premium[id])+"_atlas.glb"):
 		path=str(premium[id])+"_atlas"
 	if not baked_scenes.has(path):
@@ -144,7 +146,7 @@ func use_baked(id:String,p:Vector3,angle:float,scale_:float) -> Node3D:
 	if root is MeshInstance3D: rendered.append(root)
 	for child in rendered:
 		var mi:=child as MeshInstance3D
-		if id not in ["crate","barrel"]: mi.set_meta("frontier_independent",true)
+		if id in ["saloon","wagon"]: mi.set_meta("frontier_independent",true)
 		if id=="rock": mi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		for i in range(mi.mesh.get_surface_count()):
 			var mat:=mi.mesh.surface_get_material(i) as StandardMaterial3D
@@ -155,7 +157,7 @@ func use_baked(id:String,p:Vector3,angle:float,scale_:float) -> Node3D:
 				if path.begins_with("premium_") and not path.ends_with("_atlas"):
 					var name_:=mat.resource_name.to_lower()
 					if mat.ao_enabled:
-						mat.ao_light_affect=.70
+						mat.ao_light_affect=.23
 						mat.ao_on_uv2=true
 					if name_=="trim":
 						mat.albedo_color=Color("#d4c1ab")
@@ -174,11 +176,13 @@ func building(id:String,p:Vector3,angle:float,scale_:float,title:String,show_sig
 	var width:=10.0 if id!="hotel" else 12.0
 	var basis:=Basis(Vector3.UP,deg_to_rad(angle))
 	if with_collision:
-		# In local coordinates facade near +2.65; solid rear shell extends
-		# to -5.0. Porch is free floor and pillars use narrow collisions.
-		collision(p+basis*Vector3(0,3.8*scale_,-1.13*scale_),Vector3((width-.25)*scale_,7.6*scale_,7.5*scale_),Vector3(0,angle,0))
-		for q in [-.42,.42]:
-			collision(p+basis*Vector3(width*q*scale_,1.4*scale_,4.12*scale_),Vector3(.34*scale_,2.8*scale_,.34*scale_),Vector3(0,angle,0))
+		if id=="saloon":
+			hero_saloon_collision(p,angle,scale_)
+		else:
+			# Storefronts remain solid. An actual saloon has its own wall segments.
+			collision(p+basis*Vector3(0,3.8*scale_,-1.13*scale_),Vector3((width-.25)*scale_,7.6*scale_,7.5*scale_),Vector3(0,angle,0))
+			for q in [-.42,.42]:
+				collision(p+basis*Vector3(width*q*scale_,1.4*scale_,4.12*scale_),Vector3(.34*scale_,2.8*scale_,.34*scale_),Vector3(0,angle,0))
 	# Keep porch/architecture in shadow without high sample SSAO.
 	shadow_at(p+basis*Vector3(0,.026,2.1*scale_),width*scale_+1.6,8.0*scale_,angle)
 	# Premium storefronts contain real window framing, canopy, sign, trim,
@@ -192,6 +196,51 @@ func building(id:String,p:Vector3,angle:float,scale_:float,title:String,show_sig
 		timber(tag,Vector3(0,.55,0),Vector3(1.38,.09,.09),DARK_WOOD)
 		timber(tag,Vector3.ZERO,Vector3(1.22,.63,.09),TRIM,Vector3.ZERO,"dark")
 		arena.make_sign(tag,Vector3(0,0,.052),title,CREAM,50)
+
+# Original saloon geometry and these simple physics volumes share the same
+# local measurements. Both front and rear doors connect real playable floor.
+func hero_saloon_collision(p:Vector3,angle:float,scale_:float) -> void:
+	var basis:=Basis(Vector3.UP,deg_to_rad(angle))
+	var rotation:=Vector3(0,angle,0)
+	for z in [2.38,-4.76]:
+		for x in [-3.10,3.10]:
+			collision(p+basis*Vector3(x,1.35,z)*scale_,Vector3(3.58,2.70,.26)*scale_,rotation)
+		collision(p+basis*Vector3(0,2.80,z)*scale_,Vector3(2.65,.42,.26)*scale_,rotation,false)
+	for x in [-4.78,4.78]:
+		collision(p+basis*Vector3(x,1.47,-1.14)*scale_,Vector3(.24,2.94,7.15)*scale_,rotation)
+	for x in [-4.70,-1.57,1.57,4.70]:
+		collision(p+basis*Vector3(x,1.60,4.37)*scale_,Vector3(.28,3.18,.28)*scale_,rotation)
+	for x in [-1.16,1.16]:
+		collision(p+basis*Vector3(x,.96,2.99)*scale_,Vector3(.14,.80,.99)*scale_,rotation)
+	# Upper balcony and sloped physical stair match the actual visible steps.
+	collision(p+basis*Vector3(0,4.62,-1.20)*scale_,Vector3(9.8,3.16,7.15)*scale_,rotation,false)
+	collision(p+basis*Vector3(0,3.07,3.52)*scale_,Vector3(10.4,.26,2.02)*scale_,rotation,false)
+	collision(p+basis*Vector3(5.52,3.13,4.12)*scale_,Vector3(1.48,.17,.90)*scale_,rotation,false)
+	var slope:=Vector3(-rad_to_deg(atan2(3.13,5.07)),angle,0)
+	collision(p+basis*Vector3(5.52,1.60,1.115)*scale_,Vector3(1.44,.15,sqrt(3.13*3.13+5.07*5.07))*scale_,slope)
+	collision(p+basis*Vector3(6.22,2.09,1.115)*scale_,Vector3(.13,.78,sqrt(3.13*3.13+5.07*5.07))*scale_,slope,false)
+	collision(p+basis*Vector3(6.22,3.70,4.02)*scale_,Vector3(.13,1.0,.87)*scale_,rotation,false)
+	collision(p+basis*Vector3(0,3.82,4.37)*scale_,Vector3(9.65,.85,.16)*scale_,rotation,false)
+	collision(p+basis*Vector3(-4.68,3.82,3.48)*scale_,Vector3(.14,.85,1.85)*scale_,rotation,false)
+	collision(p+basis*Vector3(4.68,3.82,2.88)*scale_,Vector3(.14,.85,.60)*scale_,rotation,false)
+	# Interior bar and tabletop are genuine cover, leaving the central aisle.
+	collision(p+basis*Vector3(-3.25,.62,-.62)*scale_,Vector3(1.04,1.24,3.58)*scale_,rotation)
+	collision(p+basis*Vector3(-4.34,1.36,-.64)*scale_,Vector3(.56,2.58,3.55)*scale_,rotation)
+	collision(p+basis*Vector3(3.10,.42,-.40)*scale_,Vector3(1.30,.84,1.45)*scale_,rotation)
+	for local in [Vector3(-2.20,.12,-.62),Vector3(-3.1,.12,2.0),Vector3(-3.1,.12,-3.0),Vector3(2.0,.12,-.4),Vector3(3.0,.12,1.0),Vector3(3.0,.12,-2.0)]:
+		cover_candidates.append(p+basis*local*scale_)
+	for z in [5.8,4.0,2.55,1.0,-.8,-2.5,-4.75,-6.0]:
+		hero_salon_nodes.append(p+basis*Vector3(0,.12,z)*scale_)
+	for z in [1.1,-1.9,-3.5]:
+		for x in [-1.5,1.5]:
+			hero_salon_nodes.append(p+basis*Vector3(x,.12,z)*scale_)
+	var warm:=OmniLight3D.new()
+	warm.position=p+basis*Vector3(0,2.17,-.85)*scale_
+	warm.light_color=Color("#ffbc74")
+	warm.light_energy=.78
+	warm.omni_range=4.8*scale_
+	warm.shadow_enabled=false
+	arena.add_child(warm)
 
 func cover_anchor(p:Vector3,s:Vector3) -> void:
 	for off in [Vector3(0,0,s.z*.5+.92),Vector3(0,0,-s.z*.5-.92),Vector3(s.x*.5+.92,0,0),Vector3(-s.x*.5-.92,0,0)]:
@@ -879,6 +928,8 @@ func build_navigation() -> void:
 			var p:=Vector3(x,.12,z)
 			if not _segment_blocked(p,p):
 				navigation_nodes.append(p)
+	for p in hero_salon_nodes:
+		if not _segment_blocked(p,p):navigation_nodes.append(Vector3(p.x,.12,p.z))
 	for i in range(navigation_nodes.size()):
 		for j in range(i+1,navigation_nodes.size()):
 			var a:Vector3=navigation_nodes[i]
@@ -914,7 +965,7 @@ func batch_static_geometry() -> void:
 		var n:=child as MeshInstance3D
 		if n.mesh==null or not n.is_visible_in_tree() or n.has_meta("frontier_independent"):
 			continue
-		var sector:=Vector2i(floori(n.global_position.x/12.0),floori(n.global_position.z/12.0))
+		var sector:=Vector2i(floori(n.global_position.x/22.0),floori(n.global_position.z/22.0))
 		for surf in range(n.mesh.get_surface_count()):
 			var mat:Material=n.material_override if n.material_override else n.get_active_material(surf)
 			if mat==null:mat=arena.material(Color.WHITE)

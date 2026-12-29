@@ -692,7 +692,7 @@ func apply_graphics() -> void:
 	low_fps_time=0
 	high_fps_time=0
 	very_low_fps_time=0
-	set_shadow_tier(0)
+	set_shadow_tier(0 if graphics_mode==2 else 1)
 
 func set_shadow_tier(tier: int) -> void:
 	shadow_tier=clampi(tier,0,3)
@@ -914,7 +914,7 @@ func new_emitter(slot: int) -> Node3D:
 		for i in range(mi.mesh.get_surface_count()):
 			var mat:=mi.mesh.surface_get_material(i) as StandardMaterial3D
 			if mat and mat.ao_enabled:
-				mat.ao_light_affect=.72
+				mat.ao_light_affect=.22
 				mat.ao_on_uv2=true
 	return model
 
@@ -951,7 +951,7 @@ func make_weapon() -> void:
 		for i in range(mi.mesh.get_surface_count()):
 			var mat:=mi.mesh.surface_get_material(i) as StandardMaterial3D
 			if mat and mat.ao_enabled:
-				mat.ao_light_affect=.72
+				mat.ao_light_affect=.22
 				mat.ao_on_uv2=true
 
 func make_lobby_display() -> void:
@@ -1737,6 +1737,20 @@ func run_visual_test() -> void:
 	player.reset_physics_interpolation()
 	camera.reset_physics_interpolation()
 	ok=(await save_visual_frame("staged-saloon-close")) and ok
+	var outside_pos:=player.position
+	var outside_yaw:=player.rotation.y
+	var hero_basis:=Basis(Vector3.UP,deg_to_rad(-58.0))
+	player.position=Vector3(10.8,0,-4.8)+hero_basis*Vector3(0,.12,1.28)*.92
+	player.rotation.y=deg_to_rad(-58.0)
+	camera.rotation.x=.02
+	player.reset_physics_interpolation()
+	camera.reset_physics_interpolation()
+	ok=(await save_visual_frame("staged-saloon-interior")) and ok
+	player.position=outside_pos
+	player.rotation.y=outside_yaw
+	camera.rotation.x=pitch
+	player.reset_physics_interpolation()
+	camera.reset_physics_interpolation()
 	# Resume actual AI movement from the staged state for a gameplay render.
 	score=[0,0]
 	remaining=ROUND_TIME
@@ -1801,6 +1815,42 @@ func run_self_test() -> void:
 	var open_door:Dictionary=ray_hit(Vector3(-7.1,1.5,-1.6),Vector3(-8.95,1.5,-1.6),player)
 	var closed_wall:Dictionary=ray_hit(Vector3(-7.65,1.5,-.05),Vector3(-8.1,1.5,-.05),player)
 	ok = check(open_door.is_empty() and not closed_wall.is_empty(),"saloon doorway and solid storefront collision") and ok
+	var hero_origin:=Vector3(10.8,0,-4.8)
+	var hero_basis:=Basis(Vector3.UP,deg_to_rad(-58.0))
+	var hero_front:=hero_origin+hero_basis*Vector3(0,1.3,5.4)*.92
+	var hero_back:=hero_origin+hero_basis*Vector3(0,1.3,-5.7)*.92
+	var front_clear:=PhysicsRayQueryParameters3D.create(hero_front,hero_back,1)
+	var blocked:=PhysicsRayQueryParameters3D.create(hero_origin+hero_basis*Vector3(3.0,1.3,4.2)*.92,hero_origin+hero_basis*Vector3(3.0,1.3,1.9)*.92,1)
+	ok=check(get_world_3d().direct_space_state.intersect_ray(front_clear).is_empty() and not get_world_3d().direct_space_state.intersect_ray(blocked).is_empty(),"hero saloon front and rear doors pass through, wall solid") and ok
+	var hero_inside:=navigation.get_closest_point(hero_origin+hero_basis*Vector3(0,.12,-.8)*.92)
+	ok=check(not navigation.get_point_path(hero_inside,center_id).is_empty(),"real saloon interior connected to plaza navigation") and ok
+	# A real CharacterBody3D traverses the visible saloon stairs onto its balcony.
+	player.position=hero_origin+hero_basis*Vector3(5.52,.12,-1.82)*.92
+	player.reset_physics_interpolation()
+	var stair_top:=false
+	for i in range(130):
+		await get_tree().physics_frame
+		var forward:=hero_basis*Vector3(0,0,3.8)
+		player.velocity=Vector3(forward.x,maxf(player.velocity.y-9.8/60.0,-7.0),forward.z)
+		player.move_and_slide()
+		var local:=hero_basis.inverse()*(player.position-hero_origin)/.92
+		if local.z>3.78 and local.y>3.0:
+			stair_top=true
+			break
+	var balcony_reached:=false
+	if stair_top:
+		for i in range(50):
+			await get_tree().physics_frame
+			var across:=hero_basis*Vector3(-3.3,0,0)
+			player.velocity=Vector3(across.x,maxf(player.velocity.y-9.8/60.0,-7.0),across.z)
+			player.move_and_slide()
+			var local:=hero_basis.inverse()*(player.position-hero_origin)/.92
+			if local.x<4.18 and local.y>3.0:
+				balcony_reached=true
+				break
+	ok=check(stair_top and balcony_reached,"player physically climbs exterior saloon stairs and enters balcony") and ok
+	player.velocity=Vector3.ZERO
+
 	var enemy: CharacterBody3D = actors[4]
 	player.position=Vector3(0,.12,24)
 	player.rotation.y=0.0

@@ -39,6 +39,19 @@ jobs:
             sudo apt-get install -y xvfb xauth
           fi
           bash tests/render-visual.sh
+      - name: Verify the selected packaged runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$PWD"
+          PACK="$RUNNER_TEMP/arena-runtime.pck"
+          godot --headless --path . --export-pack Android "$PACK" > build/pack-export.log 2>&1
+          mkdir -p "$RUNNER_TEMP/arena-pack-smoke"
+          cd "$RUNNER_TEMP/arena-pack-smoke"
+          godot --headless --main-pack "$PACK" --fixed-fps 60 -- --self-test 2>&1 | tee "$ROOT/build/pack-test.log"
+          grep -q '^ARENA_SELF_TEST PASS' "$ROOT/build/pack-test.log"
+          ! grep -Eq 'SCRIPT ERROR|Failed loading resource|Resource file not found|^FAIL ' "$ROOT/build/pack-test.log"
+          rm -f "$PACK"
       - name: Configure SDK and export debug APK
         shell: bash
         run: |
@@ -122,6 +135,8 @@ jobs:
           path: |
             tests/*.log
             build/export.log
+            build/pack-export.log
+            build/pack-test.log
             build/visual.log
             build/evidence/
           retention-days: 7
