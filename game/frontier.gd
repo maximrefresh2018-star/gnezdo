@@ -11,6 +11,7 @@ var navigation_nodes: Array[Vector3] = []
 var navigation_edges: Array[Vector2i] = []
 var cover_candidates: Array[Vector3] = []
 var contact_shadow_points: Array[Dictionary] = []
+var fallback_sun_shadow: MeshInstance3D
 const WOOD := Color("#bca080")
 const DARK_WOOD := Color("#8f725b")
 const TRIM := Color("#d0b38b")
@@ -437,6 +438,78 @@ func add_contact_shadows() -> void:
 	mi.set_meta("frontier_independent",true)
 	arena.add_child(mi)
 
+func horizon_frontage() -> void:
+	# The outer collision limit is unchanged. The visible backdrop is a row of
+	# original frontier buildings and rail fencing instead of a solid brown wall.
+	var horizon:=PlaneMesh.new()
+	horizon.size=Vector2(144,144)
+	var floor_mesh:=MeshInstance3D.new()
+	floor_mesh.mesh=horizon
+	floor_mesh.position.y=-.035
+	var hm:=StandardMaterial3D.new()
+	hm.albedo_texture=load("res://assets/frontier_sand.jpg")
+	hm.uv1_scale=Vector3(45,45,1)
+	hm.roughness=1
+	floor_mesh.material_override=hm
+	floor_mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	floor_mesh.set_meta("frontier_independent",true)
+	arena.add_child(floor_mesh)
+	for side in [-1,1]:
+		var z:=float(side)*36.0
+		var angle:=0.0 if side==-1 else 180.0
+		for i in range(6):
+			var x:float=-22.0+float(i)*8.8
+			var kind: String = "store" if i%2==0 else "hotel"
+			var row:=use_baked(kind,Vector3(x,0,z+float(i%2)*float(side)),angle,.64 if i%2==0 else .60)
+			for child in row.find_children("*","MeshInstance3D",true,false):
+				var m:=child as MeshInstance3D
+				m.lod_bias=.05
+				m.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		fence_run(Vector3(0,0,float(side)*31.8),52.0,0.0)
+
+func bake_fallback_sun_shadow() -> void:
+	# Project a few solid static colliders onto the ground for the low graphics
+	# tier. This single batch replaces realtime shadows only under heavy load.
+	var st:=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for b in nav_blocks:
+		var p:Vector3=b.center
+		var size_:Vector3=b.size
+		if size_.x*size_.z<.7 or size_.x>45.0 or size_.z>48.0 or p.y>5.0: continue
+		var top:float=minf(p.y+size_.y*.5,9.0)
+		var rot:=Basis(Vector3.UP,deg_to_rad(float(b.yaw)))
+		var points:=PackedVector2Array()
+		for x in [-1.0,1.0]:
+			for z in [-1.0,1.0]:
+				var c:Vector3=p+rot*Vector3(x*size_.x*.5,0,z*size_.z*.5)
+				var planar:=Vector2(c.x,c.z)
+				points.append(planar)
+				points.append(planar+Vector2(-.76,.58)*top)
+		var hull:=Geometry2D.convex_hull(points)
+		if hull.size()<4: continue
+		for i in range(1,hull.size()-2):
+			for point in [hull[0],hull[i],hull[i+1]]:
+				st.set_color(Color(.09,.055,.04,.22))
+				st.add_vertex(Vector3(point.x,.034,point.y))
+	var mesh:=st.commit()
+	if mesh==null: return
+	fallback_sun_shadow=MeshInstance3D.new()
+	fallback_sun_shadow.mesh=mesh
+	var mat:=StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo=true
+	mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.cull_mode=BaseMaterial3D.CULL_DISABLED
+	mat.depth_draw_mode=BaseMaterial3D.DEPTH_DRAW_DISABLED
+	fallback_sun_shadow.material_override=mat
+	fallback_sun_shadow.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	fallback_sun_shadow.set_meta("frontier_independent",true)
+	arena.add_child(fallback_sun_shadow)
+	fallback_sun_shadow.hide()
+
+func set_fallback_shadows(enabled:bool) -> void:
+	if is_instance_valid(fallback_sun_shadow): fallback_sun_shadow.visible=enabled
+
 func setup_world() -> void:
 	prepare()
 	# Size: 52 by 64 metres with three independent branches and lateral
@@ -515,7 +588,8 @@ func setup_world() -> void:
 	for x in [-26,26]:
 		wall(Vector3(x,1.8,0),Vector3(.35,3.6,64),DARK_WOOD)
 	for z in [-32,32]:
-		wall(Vector3(0,1.65,z),Vector3(52,3.3,.35),DARK_WOOD)
+		collision(Vector3(0,1.65,z),Vector3(52,3.3,.35))
+	horizon_frontage()
 	# Large ochre geology and water architecture on the horizon are culled
 	# separately. They sit beyond play bounds, no costly physics meshes.
 	use_baked("rock",Vector3(-33,0,-58),24,2.7)
@@ -526,6 +600,7 @@ func setup_world() -> void:
 	piece("059",Vector3(23,0,-30),180,Vector3.ONE*1.7)
 	piece("056",Vector3(31,0,20),90)
 	add_contact_shadows()
+	bake_fallback_sun_shadow()
 	build_navigation()
 	library.free()
 	print("FRONTIER_WORLD_READY nodes=",navigation_nodes.size()," edges=",navigation_edges.size()," cover=",cover_anchors().size())

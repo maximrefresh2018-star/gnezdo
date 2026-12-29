@@ -5,3 +5,4 @@ Original decorative game-space mesh designs and generated material maps, created
 
 Reproducible source: tools/build_emitters.py. Uses Blender and NumPy (not packaged in the game).
 Generated files are project artwork. Preview renders include existing view_arms.glb only for placement reference; it is not embedded in any emitter file.
+emitter_carbine_lod.glb is an original low-detail derivative of emitter_carbine.glb with a single baked albedo/AO atlas, generated using tools/frontier_bake.py. No external gun designs or protected game assets were used.

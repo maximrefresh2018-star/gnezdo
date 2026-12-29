@@ -359,6 +359,9 @@ func make_actor(team: int, is_player: bool, pos: Vector3) -> CharacterBody3D:
 	a.set_meta("seen",false)
 	if a.has_meta("enemy"): a.remove_meta("enemy")
 	a.set_meta("state","advance")
+	a.set_meta("steer_timer",0.0)
+	a.set_meta("steer_dir",Vector3.ZERO)
+	a.set_meta("anim_accum",0.0)
 	a.set_meta("home",pos)
 	a.set_meta("delay",rng.randf_range(0.4,1.2))
 	a.set_meta("respawn",0.0)
@@ -415,13 +418,15 @@ func make_fighter(a: CharacterBody3D, team: int) -> void:
 	if animator:
 		for anim in animator.get_animation_list():
 			animator.get_animation(anim).loop_mode = Animation.LOOP_LINEAR
+		animator.callback_mode_process=AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 		animator.play("Ready")
 		model.set_meta("animator",animator)
-	var emitter := new_emitter(0)
+	var emitter: Node3D = (load("res://assets/emitter_carbine_lod.glb") as PackedScene).instantiate()
 	model.add_child(emitter)
 	emitter.rotation.y = PI
 	emitter.position = Vector3(.11,1.24,-.36)
 	emitter.scale = Vector3(.70,.70,.70)
+	model.set_meta("prop_lod",emitter)
 	# A cheap grounded contact patch is used if adaptive rendering drops
 	# animated shadow casters; the character still has visible floor contact.
 	var contact_mesh:=PlaneMesh.new()
@@ -486,9 +491,12 @@ func apply_graphics() -> void:
 	set_shadow_tier(0)
 
 func set_shadow_tier(tier: int) -> void:
-	shadow_tier=clampi(tier,0,2)
+	shadow_tier=clampi(tier,0,3)
 	if not is_instance_valid(sun_light): return
-	sun_light.directional_shadow_max_distance=[28.0,20.0,13.0][shadow_tier]
+	sun_light.directional_shadow_max_distance=[28.0,20.0,13.0,13.0][shadow_tier]
+	sun_light.shadow_enabled=shadow_tier<3
+	get_viewport().mesh_lod_threshold=1.0 if graphics_mode==2 else [1.3,2.0,3.0,4.0][shadow_tier]
+	if art.has_method("set_fallback_shadows"): art.set_fallback_shadows(shadow_tier==3)
 	for a in actors:
 		if a==player: continue
 		var fig:=a.get_node_or_null("Fighter") as Node3D
@@ -711,6 +719,9 @@ func reset_actor(a: CharacterBody3D) -> void:
 	a.set_meta("think",0.0)
 	a.set_meta("path",PackedVector3Array())
 	a.set_meta("path_index",0)
+	a.set_meta("steer_timer",0.0)
+	a.set_meta("steer_dir",Vector3.ZERO)
+	a.set_meta("anim_accum",0.0)
 	if a.has_meta("enemy"): a.remove_meta("enemy")
 	a.set_meta("seen",false)
 	a.velocity = Vector3.ZERO
@@ -944,12 +955,20 @@ func bot_tick(a: CharacterBody3D,delta: float) -> void:
 			var dist:=offset.length()
 			if dist>.02 and dist<1.6: direction+=offset.normalized()*(1.6-dist)*.70
 		direction=direction.normalized()
-		if not world_clear(a.position,a.position+direction*1.1):
-			for angle in [.65,-.65,1.25,-1.25]:
-				var alternate := direction.rotated(Vector3.UP,angle)
-				if world_clear(a.position,a.position+alternate*1.25):
-					direction=alternate
-					break
+		var steer_timer:=float(a.get_meta("steer_timer",0.0))-delta
+		var old_dir:Vector3=a.get_meta("steer_dir",Vector3.ZERO)
+		if steer_timer<=0 or old_dir.dot(direction)<.65:
+			if not world_clear(a.position,a.position+direction*1.1):
+				for angle in [.65,-.65,1.25,-1.25]:
+					var alternate := direction.rotated(Vector3.UP,angle)
+					if world_clear(a.position,a.position+alternate*1.25):
+						direction=alternate
+						break
+			a.set_meta("steer_dir",direction)
+			steer_timer=.10
+		else:
+			direction=old_dir
+		a.set_meta("steer_timer",steer_timer)
 		desired=direction*2.8
 	var horizontal := Vector3(a.velocity.x,0,a.velocity.z).move_toward(desired,delta*13.0)
 	a.velocity=horizontal+Vector3.UP*maxf(a.velocity.y-9.8*delta,-12.0)
@@ -976,6 +995,15 @@ func bot_tick(a: CharacterBody3D,delta: float) -> void:
 		if animator.current_animation != clip: animator.play(clip,.10)
 		var nominal := 1.4 if clip=="Walk" else 2.8
 		animator.speed_scale=1.0 if clip=="Ready" else clampf(speed/(nominal*(1.055 if int(a.get_meta("rig_variant",1))==0 else 1.0)),.1,1.7)
+		# Near characters remain at 60Hz. At a distance reduce animation work
+		# without slowing the actual simulation or changing root displacement.
+		var accumulated:=float(a.get_meta("anim_accum",0.0))+delta
+		var dist_sq:=a.position.distance_squared_to(player.position)
+		var interval:=delta if dist_sq<144.0 else (1.0/30.0 if dist_sq<400.0 else 1.0/15.0)
+		if accumulated+.0001>=interval:
+			animator.advance(accumulated)
+			accumulated=0
+		a.set_meta("anim_accum",accumulated)
 
 func _process(_delta: float) -> void:
 	if not active or paused or DisplayServer.get_name()=="headless":
@@ -994,7 +1022,7 @@ func _process(_delta: float) -> void:
 	if OS.has_feature("mobile") and graphics_mode!=2:
 		low_fps_time=low_fps_time+perf_elapsed if fps<55.0 else 0.0
 		very_low_fps_time=very_low_fps_time+perf_elapsed if fps<43.0 else 0.0
-		if very_low_fps_time>=4.0 and shadow_tier<2:
+		if very_low_fps_time>=4.0 and shadow_tier<3:
 			set_shadow_tier(shadow_tier+1)
 			very_low_fps_time=0.0
 		high_fps_time=high_fps_time+perf_elapsed if fps>=59.0 else 0.0
@@ -1181,10 +1209,21 @@ func run_self_test() -> void:
 	ok = check(connected,"all eight spawns connected to central objective") and ok
 	set_shadow_tier(2)
 	ok = check(shadow_tier==2 and (actors[1].get_node("Fighter/GroundContact") as MeshInstance3D).visible,"adaptive contact shadow fallback") and ok
+	set_shadow_tier(3)
+	ok = check(not sun_light.shadow_enabled and art.fallback_sun_shadow.visible,"low tier baked directional patch") and ok
 	set_shadow_tier(0)
 	var rig := actors[1].get_node("Fighter") as Node3D
 	var rig_anim := rig.get_meta("animator",null) as AnimationPlayer
 	ok = check(rig_anim != null and rig_anim.has_animation("Ready") and rig_anim.has_animation("Stride") and rig_anim.has_animation("Walk"),"rigged character and three grounded animation clips") and ok
+	var prop:Node3D=rig.get_meta("prop_lod")
+	var prop_tris:=0
+	var prop_surfaces:=0
+	for child in prop.find_children("*","MeshInstance3D",true,false):
+		var mi:=child as MeshInstance3D
+		prop_surfaces+=mi.mesh.get_surface_count()
+		for si in range(mi.mesh.get_surface_count()):
+			prop_tris+=int(mi.mesh.surface_get_array_index_len(si)/3.0)
+	ok = check(prop_surfaces==1 and prop_tris>500 and prop_tris<1500,"lightweight one-material held prop") and ok
 	ok = check(camera.current and player.is_on_floor(),"player camera and ground collision") and ok
 	ok = check(ammo==27 and remaining>0,"round initializes") and ok
 	var open_door:Dictionary=ray_hit(Vector3(-7.1,1.5,-1.6),Vector3(-8.95,1.5,-1.6),player)
