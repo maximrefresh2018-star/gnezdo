@@ -2,9 +2,9 @@ extends Control
 var arena: Node3D
 const LIGHT := Color("#edf8fc")
 const DIM := Color("#b7c8ce")
-const BLUE := Color("#24bfd7")
-const ORANGE := Color("#f78642")
-const BG := Color(0.03,0.09,0.13,0.90)
+const BLUE := Color("#3dcee6")
+const ORANGE := Color("#ff975d")
+const BG := Color(0.025,0.07,0.10,0.84)
 func _process(_delta: float) -> void:
 	queue_redraw()
 func label_at(t: String,p: Vector2,px:int=24,col:Color=LIGHT) -> void:
@@ -12,59 +12,82 @@ func label_at(t: String,p: Vector2,px:int=24,col:Color=LIGHT) -> void:
 func central(t:String,y:float,px:int,col:Color=LIGHT) -> void:
 	var w := ThemeDB.fallback_font.get_string_size(t,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x
 	label_at(t,Vector2((size.x-w)/2,y),px,col)
+func card(r: Rect2,c: Color=BG,cut: float=12.0) -> void:
+	var p := r.position
+	var q := r.end
+	draw_colored_polygon(PackedVector2Array([p+Vector2(cut,0),Vector2(q.x-cut,p.y),Vector2(q.x,p.y+cut),q+Vector2(-cut,0),Vector2(p.x+cut,q.y),Vector2(p.x,q.y-cut),p+Vector2(0,cut)]),c)
+func outline_ring(p: Vector2,r: float,c: Color) -> void:
+	draw_circle(p,r,Color(.02,.07,.10,.46))
+	draw_arc(p,r,0,TAU,48,c,2.4,true)
 func _draw() -> void:
 	if arena == null or arena.player == null:
 		return
 	var s := size
 	var mid := s/2
-	draw_rect(Rect2(mid.x-170,16,340,50),BG)
-	label_at(str(arena.score[0]),Vector2(mid.x-142,51),30,BLUE)
-	label_at(str(arena.score[1]),Vector2(mid.x+100,51),30,ORANGE)
+	if not arena.active:
+		# A translucent left-aligned menu keeps the actual 3D map visible.
+		draw_rect(Rect2(Vector2.ZERO,s),Color(.02,.04,.055,.28))
+		draw_rect(Rect2(0,0,s.x*.44,s.y),Color(.02,.055,.075,.92))
+		draw_rect(Rect2(30,46,5,62),BLUE)
+		label_at("ARENA",Vector2(52,106),70)
+		label_at("HARBOR SHIFT",Vector2(56,147),31,BLUE)
+		label_at("СЕТЬ НЕ ТРЕБУЕТСЯ",Vector2(56,199),18,DIM)
+		draw_line(Vector2(56,220),Vector2(s.x*.39,220),Color(.34,.55,.59,.65),2)
+		label_at("КОМАНДНЫЙ МАТЧ",Vector2(56,263),24)
+		label_at("3 × 3   •   БОТЫ",Vector2(56,299),21,DIM)
+		if arena.finished:
+			var title := "ПОБЕДА" if arena.score[0]>arena.score[1] else ("НИЧЬЯ" if arena.score[0]==arena.score[1] else "ПОРАЖЕНИЕ")
+			label_at(title+"   "+str(arena.score[0])+" : "+str(arena.score[1]),Vector2(56,355),29)
+		card(Rect2(56,s.y*.62, s.x*.34,76),Color("#137f96"),14)
+		label_at("СЫГРАТЬ ЕЩЁ" if arena.finished else "НАЧАТЬ МАТЧ",Vector2(82,s.y*.62+49),30)
+		label_at("Коснись экрана для старта",Vector2(56,s.y*.62+117),18,DIM)
+		label_at("OFFLINE BUILD  /  v0.2",Vector2(56,s.y-33),15,DIM)
+		# location and mode tag
+		card(Rect2(s.x-270,s.y-83,240,53),BG)
+		label_at("ПОРТОВЫЙ КВАРТАЛ",Vector2(s.x-252,s.y-50),18,LIGHT)
+		return
+	card(Rect2(mid.x-191,15,382,52),BG)
+	draw_rect(Rect2(mid.x-178,19,108,5),BLUE)
+	draw_rect(Rect2(mid.x+70,19,108,5),ORANGE)
+	label_at("%02d" % int(arena.score[0]),Vector2(mid.x-148,55),30,BLUE)
+	label_at("%02d" % int(arena.score[1]),Vector2(mid.x+103,55),30,ORANGE)
 	var secs := int(arena.remaining)
-	central("%02d:%02d" % [secs/60,secs%60],50,30)
-	label_at("ARENA  /  HARBOR SHIFT",Vector2(24,39),18,DIM)
-	label_at("3 V 3   •   AI MATCH",Vector2(24,64),16,DIM)
-	draw_rect(Rect2(24, s.y-70, 258,46),BG)
+	central("%02d:%02d" % [secs/60,secs%60],53,28)
+	label_at("HARBOR SHIFT",Vector2(27,38),20,LIGHT)
+	label_at("КОМАНДНЫЙ БОЙ  /  3×3",Vector2(27,64),15,DIM)
 	var hp := float(arena.player.get_meta("health",100))
-	label_at("HP  %03d" % int(hp),Vector2(36,s.y-43),20)
-	draw_rect(Rect2(36,s.y-36,224,6),Color("#243e49"))
-	draw_rect(Rect2(36,s.y-36,224*hp/100.0,6),BLUE)
-	draw_rect(Rect2(s.x-300, s.y-190,276,51),BG)
-	label_at("CHARGE    %02d / 20" % arena.ammo,Vector2(s.x-286,s.y-158),24)
+	card(Rect2(24,s.y-76,245,54))
+	label_at("HP  %03d" % int(hp),Vector2(41,s.y-47),21)
+	draw_rect(Rect2(42,s.y-39,207,6),Color("#30434a"))
+	draw_rect(Rect2(42,s.y-39,207*hp/100.0,6),BLUE if hp>30 else ORANGE)
+	card(Rect2(s.x-250,s.y-203,226,57))
+	label_at("%02d" % arena.ammo,Vector2(s.x-232,s.y-163),34)
+	label_at("/ 20",Vector2(s.x-178,s.y-163),21,DIM)
+	label_at("ИМПУЛЬС",Vector2(s.x-120,s.y-165),16,DIM)
 	var c := mid
 	for d in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:
-		draw_line(c+d*5,c+d*16,LIGHT,2)
+		draw_line(c+d*5,c+d*16,LIGHT,2,true)
 	draw_circle(c,1.4,LIGHT)
 	var joy: Vector2 = arena.move_origin if arena.move_id>=0 else Vector2(135,s.y-184)
 	var knob: Vector2 = joy+(arena.move_now-joy).limit_length(64) if arena.move_id>=0 else joy
-	draw_circle(joy,76,Color(0.03,0.09,0.13,0.38))
-	draw_arc(joy,76,0,TAU,48,Color(1,1,1,0.33),2)
-	draw_circle(knob,33,Color(0.89,0.94,0.96,0.48))
+	outline_ring(joy,76,Color(.85,.96,1,.4))
+	draw_circle(knob,30,Color(.83,.94,.96,.46))
+	draw_arc(knob,30,0,TAU,32,Color(.9,1,1,.5),1.5,true)
 	var shoot_p := Vector2(s.x-100,s.y-100)
-	draw_circle(shoot_p,58,Color(0.08,0.16,0.2,0.69))
-	draw_arc(shoot_p,58,0,TAU,48,Color(0.9,0.96,1,0.66),3)
-	label_at("FIRE",shoot_p+Vector2(-28,7),23)
+	outline_ring(shoot_p,58,Color(.9,.98,1,.74))
+	draw_arc(shoot_p,43,0,TAU,32,Color(.86,.95,1,.28),2,true)
+	for d in [Vector2.UP,Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT]:
+		draw_line(shoot_p+d*13,shoot_p+d*25,LIGHT,2.5,true)
+	draw_circle(shoot_p,4,LIGHT)
 	var reload_p := Vector2(s.x-230,s.y-85)
-	draw_circle(reload_p,44,Color(0.08,0.16,0.2,0.69))
-	draw_arc(reload_p,44,0,TAU,40,Color(0.9,0.96,1,0.6),2)
-	label_at("R",reload_p+Vector2(-9,9),24)
-	draw_rect(Rect2(s.x-174,16,150,44),BG)
-	label_at("AUTO "+("ON" if arena.auto_fire else "OFF"),Vector2(s.x-160,44),18,BLUE if arena.auto_fire else DIM)
+	outline_ring(reload_p,44,Color(.9,.96,1,.60))
+	draw_arc(reload_p,20,.35,TAU-.35,32,LIGHT,3,true)
+	draw_colored_polygon(PackedVector2Array([reload_p+Vector2(14,-16),reload_p+Vector2(27,-16),reload_p+Vector2(20,-4)]),LIGHT)
+	card(Rect2(s.x-174,16,150,44))
+	label_at("АВТО "+("ВКЛ" if arena.auto_fire else "ВЫКЛ"),Vector2(s.x-160,44),18,BLUE if arena.auto_fire else DIM)
 	if arena.reload_left>0:
-		central("RECHARGING",mid.y+100,24)
+		central("ПЕРЕЗАРЯДКА",mid.y+100,23)
 	if arena.hit_flash > 0:
-		draw_rect(Rect2(0,0,s.x,s.y),Color(0.8,0.1,0.07,0.15))
-	if hp<=0 and arena.active:
-		central("RESPAWNING ...",mid.y,36)
-	if not arena.active:
-		draw_rect(Rect2(Vector2.ZERO,s),Color(0.025,0.065,0.085,0.84))
-		central("ARENA",mid.y-72,76)
-		central("HARBOR SHIFT",mid.y-24,28,BLUE)
-		var title := "OFFLINE  /  TEAM MATCH"
-		if arena.finished:
-			title = "VICTORY" if arena.score[0]>arena.score[1] else ("DRAW" if arena.score[0]==arena.score[1] else "DEFEAT")
-		central(title,mid.y+35,32)
-		draw_rect(Rect2(mid.x-158,mid.y+72,316,61),Color("#116b82"))
-		central("PLAY AGAIN" if arena.finished else "START MATCH",mid.y+113,25)
-		central("Touch to start • Desktop: WASD, mouse, R",mid.y+177,18,DIM)
-		central("TECHNICAL PROTOTYPE  /  v0.1",s.y-40,16,DIM)
+		draw_rect(Rect2(0,0,s.x,s.y),Color(.8,.1,.07,.15))
+	if hp<=0:
+		central("ВОЗВРАЩЕНИЕ В БОЙ",mid.y,36)

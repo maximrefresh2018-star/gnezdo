@@ -1,9 +1,12 @@
-# Arena: Harbor Shift
-Original offline mobile FPS technical prototype. Godot 4.8, GDScript, GL Compatibility. All materials and meshes in the prototype are constructed from code. No online services or copied game content.
+# Arena: Harbor Shift — visual update 0.2.0
+Original offline mobile arcade FPS, Godot 4.8, GDScript, GL Compatibility. 3v3 offline with five AI actors, 120-second rounds or first to 15 points. No online services or copied game content.
 
 ## Controls
-Touch: left drag moves; right drag aims; FIRE manually shoots; R reloads; AUTO toggles automatic fire. Desktop: WASD, mouse, left click, R, Enter to start, Esc releases pointer.
-3v3 offline with five AI actors, 120-second rounds or first to 15 points.
+Touch: left drag moves; right drag aims; crosshair button fires manually; circular arrow reloads; AUTO toggles automatic fire. Desktop: WASD, mouse, left click, R, Enter to start, Esc releases pointer.
+
+## Art
+The character is an original costume, geometry and animation over the CC0 Quaternius Universal Base Characters humanoid rig. Source: https://quaternius.com/packs/universalbasecharacters.html (license copied in assets/QUATERNIUS_LICENSE.txt). Face and proportions preserve the original base; team equipment and animations were authored for this project. The fictional pulse emitter, architecture and textures are original. The tools directory contains the procedural generation scripts.
+Static geometry is merged by shared material after creation to reduce mobile draw calls.
+
 ## Test
-`godot --headless --path . -- --self-test`
-This is a technical prototype with placeholder procedural character art, not a finished production build. Android launch and performance must be verified separately.
+Run bash tests/run-tests.sh. The Android CI also signs, installs and runs the APK on an isolated Android 14 emulator and captures lobby and match screenshots.

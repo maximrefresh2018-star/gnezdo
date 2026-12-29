@@ -10,9 +10,12 @@ const SPOTS_B := [Vector3(-7,0.12,-12), Vector3(0,0.12,-13), Vector3(7,0.12,-12)
 const ROUND_TIME := 120.0
 const SCORE_LIMIT := 15
 var actors: Array = []
+var art: RefCounted
+var material_cache := {}
 var player: CharacterBody3D
 var camera: Camera3D
 var gun: Node3D
+var lobby_figure: Node3D
 var hud: Control
 var flash: MeshInstance3D
 var score := [0,0]
@@ -39,14 +42,17 @@ var nav_points := [Vector3(-12,0,9),Vector3(-12,0,-9),Vector3(12,0,9),Vector3(12
 
 func _ready() -> void:
 	rng.seed = 709
+	art = preload("res://game/art.gd").new(self)
 	self_test = "--self-test" in OS.get_cmdline_user_args()
 	create_world()
+	art.batch_static_geometry()
 	player = make_actor(0, true, SPOTS_A[1])
 	make_actor(0, false, SPOTS_A[0])
 	make_actor(0, false, SPOTS_A[2])
 	for p in SPOTS_B:
 		make_actor(1, false, p)
 	make_hud()
+	make_lobby_display()
 	print("ARENA_SCENE_READY actors=",actors.size())
 	if DisplayServer.get_name() != "headless":
 		call_deferred("report_lobby_rendered")
@@ -66,10 +72,13 @@ func report_lobby_rendered() -> void:
 	print("ARENA_LOBBY_RENDERED")
 
 func material(color: Color, rough := 0.85) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = color
-	m.roughness = rough
-	return m
+	var key := str(color)+str(rough)
+	if not material_cache.has(key):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = color
+		m.roughness = rough
+		material_cache[key] = m
+	return material_cache[key]
 
 func mesh(parent: Node3D, model: Mesh, pos: Vector3, color: Color, rot := Vector3.ZERO) -> MeshInstance3D:
 	var n := MeshInstance3D.new()
@@ -144,29 +153,36 @@ func building(x: float,z: float,color: Color) -> void:
 func create_world() -> void:
 	var world := WorldEnvironment.new()
 	var e := Environment.new()
-	e.background_mode = Environment.BG_COLOR
-	e.background_color = Color("#84c6e2")
+	e.background_mode = Environment.BG_SKY
+	var sky := Sky.new()
+	var skymat := ProceduralSkyMaterial.new()
+	skymat.sky_top_color = Color("#4b8dc2")
+	skymat.sky_horizon_color = Color("#c2e0eb")
+	skymat.ground_horizon_color = Color("#c2d1d1")
+	skymat.ground_bottom_color = Color("#777d74")
+	skymat.sun_angle_max = 12.0
+	sky.sky_material = skymat
+	e.sky = sky
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color("#cee4ee")
-	e.ambient_light_energy = 0.65
+	e.ambient_light_energy = 0.50
 	world.environment = e
 	add_child(world)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-53,-32,0)
-	sun.light_energy = 1.1
+	sun.light_energy = 0.95
 	sun.light_color = Color("#fff1d2")
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 55.0
 	add_child(sun)
-	solid(Vector3(0,-0.24,0),Vector3(36,0.48,34),Color("#858d8b"))
-	for x in range(-16,17,4):
-		box(self,Vector3(x,0.007,0),Vector3(0.035,0.018,33),Color("#687575"))
-	for z in range(-16,17,4):
-		box(self,Vector3(0,0.009,z),Vector3(35,0.018,0.035),Color("#687575"))
+	var ground := solid(Vector3(0,-0.24,0),Vector3(36,0.48,34),Color("#c1b6a2"))
+	art.textured(art.mesh_on(ground),"pavers",Color.WHITE,0.48)
 	for x in [-18.0,18.0]:
-		solid(Vector3(x,1.75,0),Vector3(0.5,3.5,34),Color("#72838a"))
+		var wall := solid(Vector3(x,1.20,0),Vector3(0.5,2.4,34),Color("#b5a990"))
+		art.stone_wall(wall,Vector3(.5,2.4,34))
 	for z in [-17.0,17.0]:
-		solid(Vector3(0,1.75,z),Vector3(36,3.5,0.5),Color("#70858a"))
+		var wall := solid(Vector3(0,1.20,z),Vector3(36,2.4,0.5),Color("#b5a990"))
+		art.stone_wall(wall,Vector3(36,2.4,.5))
 	# Docks with an unobstructed central avenue plus three flanking lanes.
 	container(Vector3(-8,1.35,0),Color("#d58756"),6.2,3.0)
 	container(Vector3(8,1.35,0),Color("#2a8496"),6.2,3.0)
@@ -174,13 +190,8 @@ func create_world() -> void:
 	container(Vector3(9,1.35,-8),Color("#bd7758"),4.4,2.5)
 	for p in [Vector3(-3.9,0.65,2.5),Vector3(3.9,0.65,-2.5),Vector3(-13,0.65,-5),Vector3(13,0.65,5)]:
 		var n := solid(p,Vector3(1.65,1.3,1.65),Color("#ae966f"))
-		for k in [-0.67,0.67]:
-			box(n,Vector3(k,0,0.84),Vector3(0.14,1.3,0.075),Color("#6b5b43"))
-			box(n,Vector3(0,k*0.8,0.84),Vector3(1.65,0.12,0.075),Color("#6b5b43"))
-	building(-21,-7,Color("#d9ac73"))
-	building(21,8,Color("#719c9c"))
-	building(-21,7,Color("#ae7162"))
-	building(21,-7,Color("#e2cab0"))
+		art.crate(n,Vector3(1.65,1.3,1.65))
+	art.finish_world()
 	for side in [-1,1]:
 		var color := BLUE if side > 0 else ORANGE
 		box(self,Vector3(0,0.025,side*13),Vector3(12,0.04,3.4),color.darkened(0.48))
@@ -224,60 +235,79 @@ func make_actor(team: int, is_player: bool, pos: Vector3) -> CharacterBody3D:
 	return a
 
 func make_fighter(a: CharacterBody3D, team: int) -> void:
-	# Hand-built original mesh parts with human proportions; prototype art, not final character sculpt.
 	var model := Node3D.new()
 	model.name = "Fighter"
 	a.add_child(model)
 	var team_color := BLUE if team == 0 else ORANGE
-	var clothes := Color("#344b51")
-	var skin := Color("#b88767")
-	var armor := Color("#536469")
-	ball(model,Vector3(0,1.23,0),Vector3(0.62,0.60,0.32),clothes)
-	ball(model,Vector3(0,0.92,0),Vector3(0.48,0.32,0.30),clothes)
-	var v := box(model,Vector3(0,1.27,-0.13),Vector3(0.43,0.38,0.16),armor)
-	for x in [-0.14,0.14]:
-		box(model,Vector3(x,1.13,-0.225),Vector3(0.12,0.18,0.07),NAVY)
-	ball(model,Vector3(0,1.63,0),Vector3(0.28,0.37,0.30),skin)
-	ball(model,Vector3(0,1.76,0.045),Vector3(0.32,0.22,0.33),team_color)
-	box(model,Vector3(0,1.67,-0.132),Vector3(0.24,0.085,0.065),NAVY)
-	for side in [-1.0,1.0]:
-		ball(model,Vector3(side*0.32,1.39,0),Vector3(0.24,0.23,0.25),team_color)
-		ball(model,Vector3(side*0.35,1.23,-0.035),Vector3(0.15,0.35,0.16),clothes)
-		ball(model,Vector3(side*0.28,1.09,-0.22),Vector3(0.15,0.17,0.34),clothes)
-		ball(model,Vector3(side*0.19,1.10,-0.36),Vector3(0.14,0.13,0.17),NAVY)
-		var leg := Node3D.new()
-		leg.name = "LegL" if side < 0 else "LegR"
-		model.add_child(leg)
-		leg.position = Vector3(side*0.135,0.88,0)
-		ball(leg,Vector3(0,-0.20,0),Vector3(0.22,0.45,0.23),clothes)
-		ball(leg,Vector3(0,-0.54,0),Vector3(0.18,0.39,0.20),NAVY)
-		box(leg,Vector3(0,-0.76,-0.07),Vector3(0.23,0.19,0.34),NAVY)
-	box(model,Vector3(0,1.12,-0.43),Vector3(0.21,0.22,0.52),METAL)
-	box(model,Vector3(0,1.16,-0.69),Vector3(0.13,0.13,0.2),team_color)
+	var asset := load("res://assets/operative.glb") as PackedScene
+	var figure: Node3D = asset.instantiate()
+	model.add_child(figure)
+	figure.rotation.y = PI
+	figure.scale = Vector3(1.02,1.02,1.02)
+	for child in figure.find_children("*","MeshInstance3D",true,false):
+		var m := child as MeshInstance3D
+		for surf in range(m.mesh.get_surface_count()):
+			var mat := m.mesh.surface_get_material(surf)
+			if mat and "TEAM_" in mat.resource_name:
+				var own := mat.duplicate() as StandardMaterial3D
+				own.albedo_color = team_color.darkened(.12)
+				m.set_surface_override_material(surf,own)
+	var animator := figure.find_child("AnimationPlayer",true,false) as AnimationPlayer
+	if animator:
+		for anim in animator.get_animation_list():
+			animator.get_animation(anim).loop_mode = Animation.LOOP_LINEAR
+		animator.play("Ready")
+		model.set_meta("animator",animator)
+	var emitter := (load("res://assets/pulse_emitter.glb") as PackedScene).instantiate() as Node3D
+	model.add_child(emitter)
+	emitter.rotation.y = PI
+	emitter.position = Vector3(0,1.29,-.30)
+	emitter.scale = Vector3(.65,.65,.65)
 	var tag := Label3D.new()
 	tag.text = "◆"
 	tag.modulate = team_color
-	tag.pixel_size = 0.005
+	tag.pixel_size = 0.004
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	tag.position.y = 2.05
+	tag.position.y = 2.02
 	a.add_child(tag)
 
 func make_weapon() -> void:
 	gun = Node3D.new()
 	camera.add_child(gun)
-	gun.position = Vector3(0.34,-0.33,-0.62)
-	box(gun,Vector3(0,0,-0.13),Vector3(0.22,0.25,0.62),NAVY)
-	box(gun,Vector3(0,0.02,-0.17),Vector3(0.24,0.16,0.43),Color("#d1a153"))
-	box(gun,Vector3(0,0.03,-0.50),Vector3(0.135,0.13,0.23),METAL)
-	box(gun,Vector3(0,0.13,-0.14),Vector3(0.10,0.1,0.18),NAVY)
-	box(gun,Vector3(0,-0.14,-0.1),Vector3(0.12,0.21,0.17),NAVY)
-	ball(gun,Vector3(0.11,-0.15,0.12),Vector3(0.24,0.18,0.38),Color("#55717b"))
-	ball(gun,Vector3(-0.15,-0.13,-0.24),Vector3(0.23,0.16,0.31),Color("#55717b"))
+	gun.position = Vector3(0.31,-0.32,-0.62)
+	var emitter := (load("res://assets/pulse_emitter.glb") as PackedScene).instantiate() as Node3D
+	gun.add_child(emitter)
+	emitter.rotation.y = PI
+	emitter.position = Vector3(0,0,-.10)
+	emitter.scale = Vector3(1.02,1.02,1.02)
+	# Sleeves and gloves fill the peripheral silhouette while preserving sight picture.
+	ball(gun,Vector3(.095,-.19,.25),Vector3(.18,.22,.52),Color("#324853"))
+	ball(gun,Vector3(-.045,-.20,-.26),Vector3(.16,.18,.32),Color("#324853"))
+	ball(gun,Vector3(.01,-.16,.045),Vector3(.105,.139,.17),Color("#1b252b"))
+	ball(gun,Vector3(-.04,-.11,-.26),Vector3(.15,.105,.17),Color("#1b252b"))
 	flash = ball(gun,Vector3(0,0.03,-0.67),Vector3(0.36,0.27,0.42),Color("#fff0ad"))
+	flash.material_override = flash.material_override.duplicate()
 	var fm := flash.material_override as StandardMaterial3D
 	fm.emission_enabled = true
 	fm.emission = Color("#ffe4a0")
 	flash.visible = false
+
+func make_lobby_display() -> void:
+	lobby_figure = Node3D.new()
+	camera.add_child(lobby_figure)
+	lobby_figure.position = Vector3(1.65,-1.47,-2.75)
+	lobby_figure.rotation.y = -0.22
+	var figure: Node3D = (load("res://assets/operative.glb") as PackedScene).instantiate()
+	lobby_figure.add_child(figure)
+	var animator := figure.find_child("AnimationPlayer",true,false) as AnimationPlayer
+	if animator:
+		animator.get_animation("Ready").loop_mode = Animation.LOOP_LINEAR
+		animator.play("Ready")
+	var emitter: Node3D = (load("res://assets/pulse_emitter.glb") as PackedScene).instantiate()
+	lobby_figure.add_child(emitter)
+	emitter.position = Vector3(0,1.29,.30)
+	emitter.scale = Vector3(.65,.65,.65)
+	gun.hide()
 
 func make_hud() -> void:
 	var layer := CanvasLayer.new()
@@ -294,6 +324,8 @@ func begin_round() -> void:
 	remaining = ROUND_TIME
 	active = true
 	finished = false
+	lobby_figure.hide()
+	gun.show()
 	print("ARENA_MATCH_STARTED")
 	yaw = 0.0
 	pitch = 0.0
@@ -340,6 +372,8 @@ func damage(target: CharacterBody3D, amount: float, source_team: int) -> void:
 func finish_round() -> void:
 	active = false
 	finished = true
+	lobby_figure.show()
+	gun.hide()
 	move_id = -1
 	look_id = -1
 	trigger = false
@@ -419,11 +453,12 @@ func bot_tick(a: CharacterBody3D,delta: float) -> void:
 		damage(enemy,11.0,int(a.get_meta("team")))
 		delay = rng.randf_range(0.65,1.25)
 	a.set_meta("delay",delay)
-	var l := a.get_node("Fighter/LegL") as Node3D
-	var r := a.get_node("Fighter/LegR") as Node3D
-	var stride := sin(Time.get_ticks_msec()*0.009)*0.34 if Vector2(a.velocity.x,a.velocity.z).length()>0.2 else 0.0
-	l.rotation.x = stride
-	r.rotation.x = -stride
+	var model := a.get_node("Fighter") as Node3D
+	var animator := model.get_meta("animator",null) as AnimationPlayer
+	if animator:
+		var desired := "Stride" if Vector2(a.velocity.x,a.velocity.z).length()>.2 else "Ready"
+		if animator.current_animation != desired:
+			animator.play(desired,.13)
 
 func _physics_process(delta: float) -> void:
 	if not active:
@@ -532,6 +567,9 @@ func run_self_test() -> void:
 	set_physics_process(false)
 	var ok := true
 	ok = check(actors.size()==6,"six actors and team composition") and ok
+	var rig := actors[1].get_node("Fighter") as Node3D
+	var rig_anim := rig.get_meta("animator",null) as AnimationPlayer
+	ok = check(rig_anim != null and rig_anim.has_animation("Ready") and rig_anim.has_animation("Stride"),"rigged character and two animation clips") and ok
 	ok = check(camera.current and player.is_on_floor(),"player camera and ground collision") and ok
 	ok = check(ammo==20 and remaining>0,"round initializes") and ok
 	var enemy: CharacterBody3D = actors[3]
