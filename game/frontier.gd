@@ -280,7 +280,7 @@ func plaza_asset(id: String,pos: Vector3,angle: float,scale_: float) -> Node3D:
 				elif "side_boards" in name_:
 					own.albedo_color=Color("#b49b80")
 				elif "glass" in name_:
-					own.albedo_color=Color("#516168")
+					own.albedo_color=Color("#705d49")
 					own.roughness=.38
 				elif "body_pbr" in name_:
 					own.albedo_color=Color("#beb09b")
@@ -321,16 +321,39 @@ func setup_world() -> void:
 	ground_plane(Vector3(6.6,.013,-4.0),5.0,12.0,"plaza_bricks",Vector2(2.5,6),Color("#cba58c"))
 	ground_plane(Vector3(0,.012,-11),13,6,"plaza_bricks",Vector2(6.5,3),Color("#cba58c"))
 	# Focal saloon, comparable to the concept composition. North face of square.
-	plaza_asset("saloon",Vector3(2.5,0,-13.8),0,.92)
+	plaza_asset("saloon",Vector3(4.2,0,-12.5),0,.92)
 	# Original brand sign and practical glow give the saloon a warm focal point.
-	timber(arena,Vector3(2.5,6.9,-9.02),Vector3(4.65,.85,.18),Color("#6c4734"),Vector3.ZERO,"dark")
-	timber(arena,Vector3(2.5,7.35,-8.92),Vector3(4.8,.12,.19),Color("#b59469"),Vector3.ZERO,"wood")
-	timber(arena,Vector3(2.5,6.46,-8.92),Vector3(4.8,.12,.19),Color("#b59469"),Vector3.ZERO,"wood")
-	label(Vector3(2.5,6.86,-8.90),0,"COPPER LANTERN",Color("#e9c68a"),83)
-	light(Vector3(-2.9,2.4,-9.1),1.25,4.0)
-	light(Vector3(2.9,2.4,-9.1),1.25,4.0)
+	timber(arena,Vector3(4.2,6.98,-7.72),Vector3(4.65,.85,.18),Color("#6c4734"),Vector3.ZERO,"dark")
+	timber(arena,Vector3(4.2,7.43,-7.62),Vector3(4.8,.12,.19),Color("#b59469"),Vector3.ZERO,"wood")
+	timber(arena,Vector3(4.2,6.54,-7.62),Vector3(4.8,.12,.19),Color("#b59469"),Vector3.ZERO,"wood")
+	label(Vector3(4.2,6.94,-7.60),0,"COPPER SALOON",Color("#f5d69c"),114)
+	# Warm visible lanterns and a roofed stair with actual ramp collision.
+	for px in [1.0,7.4]:
+		var shade:MeshInstance3D=arena.ball(arena,Vector3(px,2.65,-7.45),Vector3(.20,.32,.20),Color("#ffbc60"))
+		var glowmat:StandardMaterial3D=shade.material_override.duplicate()
+		glowmat.emission_enabled=true
+		glowmat.emission=Color("#ffaa44")
+		glowmat.emission_energy_multiplier=1.6
+		shade.material_override=glowmat
+		light(Vector3(px,2.6,-7.3),1.1,4.0)
+	var stairs_x:=9.75
+	var run:=4.3
+	var rise:=3.05
+	# Stairs rise from plaza to adjacent balcony, with handrails and physical ramp.
+	collision(Vector3(stairs_x,rise*.5,-4.3),Vector3(1.38,.16,sqrt(run*run+rise*rise)),Vector3(rad_to_deg(atan2(rise,run)),0,0))
+	for i in range(15):
+		var k:=float(i)/14.0
+		var z:= -2.15-run*k
+		timber(arena,Vector3(stairs_x,rise*k-.045,z),Vector3(1.46,.12,.34),Color("#aa8158"))
+		if i%4==0:
+			for side in [-.73,.73]:
+				timber(arena,Vector3(stairs_x+side,rise*k+.42,z),Vector3(.105,.85,.10),Color("#ad8057"))
+	for side in [-.73,.73]:
+		timber(arena,Vector3(stairs_x+side,rise*.5+.80,-4.3),Vector3(.14,.14,sqrt(run*run+rise*rise)),Color("#c59764"),Vector3(rad_to_deg(atan2(rise,run)),0,0))
+	wall(Vector3(stairs_x,3.0,-6.8),Vector3(1.55,.14,1.10),Color("#a77d54"))
+
 	# Asymmetric street frontage, diverse architectural silhouettes.
-	plaza_asset("western-hotel",Vector3(13.3,0,-5),-90,.84)
+	plaza_asset("western-hotel",Vector3(15.1,0,-4),-90,.84)
 	plaza_asset("general-store",Vector3(-13.1,0,7.8),90,.84)
 	plaza_asset("general-store",Vector3(13.0,0,8.5),-90,.83)
 	plaza_asset("western-hotel",Vector3(-13.6,0,-8.4),90,.76)
@@ -344,6 +367,8 @@ func setup_world() -> void:
 	piece("047",Vector3(-4.7,0,3.8),18)
 	collision(Vector3(-4.7,.65,3.8),Vector3(1.35,1.30,1.2))
 	piece("048",Vector3(-5.4,.36,3.4),15)
+	piece("048",Vector3(-4.1,.36,5.1),0)
+	collision(Vector3(-4.1,.45,5.1),Vector3(.75,.9,.75))
 	collision(Vector3(-4.4,1.3,.2),Vector3(1.75,2.6,3.4),Vector3(0,18,0))
 	for data in [[Vector3(-4.2,0,-1.9),"060",15],[Vector3(-5.8,0,4.0),"047",60],[Vector3(5.9,0,5.2),"043",90],[Vector3(3.2,0,-4.8),"048",0],[Vector3(-2.2,0,-7.2),"050",20]]:
 		piece(data[1],data[0],float(data[2]))

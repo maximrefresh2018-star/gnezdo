@@ -16,6 +16,7 @@ dark=mat('Graphite polymer',(.032,.046,.054),.59,.05)
 gray=mat('Anodized titanium',(.12,.14,.15),.40,.63)
 gold=mat('Amber enamel',(.83,.27,.055),.47,.22)
 cyan=mat('Cool indicator',(.64,.12,.05),.38,.1)
+lens=mat('Optic glass',(.22,.57,.72),.18,0)
 rubber=mat('Textured grip',(.014,.019,.023),.88)
 steel=mat('Machined highlight',(.72,.70,.65),.37,.46)
 def finish(o,n,m):
@@ -67,7 +68,7 @@ box('Compact electronic sight base',(0,.06,.182),(.118,.15,.044),gray,.008)
 box('Sight housing left',(-.045,.06,.235),(.032,.106,.08),dark,.009)
 box('Sight housing right',(.045,.06,.235),(.032,.106,.08),dark,.009)
 box('Sight crown',(0,.06,.275),(.10,.11,.025),gold,.008)
-box('Fictional targeting glass',(0,.06,.235),(.056,.013,.047),cyan,.003)
+box('Fictional targeting glass',(0,.06,.235),(.056,.013,.047),lens,.003)
 # export selected parts combined by material
 groups={}
 for o in bpy.data.objects:

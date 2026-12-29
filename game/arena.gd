@@ -5,8 +5,8 @@ const ORANGE := Color("#f78642")
 const PALE := Color("#e8f3ee")
 const NAVY := Color("#203442")
 const METAL := Color("#52636a")
-const SPOTS_A := [Vector3(-2.9,0.12,8), Vector3(0,0.12,9), Vector3(2.9,0.12,8)]
-const SPOTS_B := [Vector3(-4.0,0.12,-7.2), Vector3(0,0.12,-7.4), Vector3(4.1,0.12,-7.1)]
+const SPOTS_A := [Vector3(-2.25,0.12,4.7), Vector3(0,0.12,7.2), Vector3(2.25,0.12,4.7)]
+const SPOTS_B := [Vector3(-3.2,0.12,-5.6), Vector3(0,0.12,-5.4), Vector3(3.2,0.12,-5.6)]
 const ROUND_TIME := 300.0
 const HILL_LIMIT := 150
 const HILL_RADIUS := 3.5
@@ -244,14 +244,14 @@ func make_objective() -> void:
 	capture_ring.material_override = capture_mat
 	capture_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	capture_sign = Label3D.new()
-	capture_sign.text = "◆ A"
-	capture_sign.font_size = 56
+	capture_sign.text = "A"
+	capture_sign.font_size = 62
 	capture_sign.outline_size = 10
 	capture_sign.pixel_size = .006
 	capture_sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	capture_sign.no_depth_test = true
 	add_child(capture_sign)
-	capture_sign.position = HILL_POS+Vector3.UP*2.7
+	capture_sign.position = HILL_POS+Vector3.UP*2.35
 	capture_ring.hide()
 	capture_sign.hide()
 
@@ -321,7 +321,7 @@ func make_actor(team: int, is_player: bool, pos: Vector3) -> CharacterBody3D:
 	if is_player:
 		camera = Camera3D.new()
 		camera.position.y = 1.6
-		camera.fov = 74
+		camera.fov = 68
 		camera.near = 0.05
 		a.add_child(camera)
 		camera.current = true
@@ -380,7 +380,7 @@ func make_fighter(a: CharacterBody3D, team: int) -> void:
 func make_weapon() -> void:
 	gun = Node3D.new()
 	camera.add_child(gun)
-	gun.position = Vector3(0.42,-0.38,-0.60)
+	gun.position = Vector3(0.42,-0.34,-0.56)
 	var emitter := (load("res://assets/pulse_emitter.glb") as PackedScene).instantiate() as Node3D
 	gun.add_child(emitter)
 	weapon_model = emitter
@@ -676,7 +676,7 @@ func _physics_process(delta: float) -> void:
 	if med_time>0 and alive(player):
 		med_time=maxf(0,med_time-delta)
 		player.set_meta("health",minf(100,float(player.get_meta("health"))+25*delta))
-	camera.fov=lerpf(camera.fov,53.0 if aim_down else 74.0,minf(delta*12,1))
+	camera.fov=lerpf(camera.fov,50.0 if aim_down else 68.0,minf(delta*12,1))
 	gun.position.x=lerpf(gun.position.x,.02 if aim_down else .41,minf(delta*12,1))
 	remaining -= delta
 	if remaining <= 0:
@@ -687,10 +687,10 @@ func _physics_process(delta: float) -> void:
 	fire_flash = maxf(0, fire_flash-delta)
 	fire_left = maxf(0, fire_left-delta)
 	flash.visible = fire_flash>0
-	gun.position.z = lerpf(gun.position.z,-0.57 if fire_flash>0 else -0.64,delta*20)
+	gun.position.z = lerpf(gun.position.z,-0.50 if fire_flash>0 else -0.56,delta*20)
 	var speed:float=Vector2(player.velocity.x,player.velocity.z).length()
 	var bob:float=sin(remaining*14.0)*.016*minf(speed/5.0,1.0)
-	gun.position.y=lerpf(gun.position.y,(-.31 if aim_down else -.38)+bob,delta*12)
+	gun.position.y=lerpf(gun.position.y,(-.31 if aim_down else -.34)+bob,delta*12)
 	if reload_left > 0:
 		reload_left -= delta
 		gun.rotation.z = sin(clampf(reload_left,0,1)*PI)*0.48
