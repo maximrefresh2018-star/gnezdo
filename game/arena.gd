@@ -57,6 +57,7 @@ var capture_tick := 0.0
 var capture_ring: MeshInstance3D
 var capture_sign: Label3D
 var capture_mat: StandardMaterial3D
+var capture_glow_mat: ShaderMaterial
 var aim_down := false
 var medkits := 3
 var med_time := 0.0
@@ -297,27 +298,30 @@ func create_world() -> void:
 	e.sky = sky
 	if RenderingServer.get_current_rendering_method()=="mobile":
 		e.tonemap_mode=Environment.TONE_MAPPER_FILMIC
-		e.adjustment_enabled=true
-		e.adjustment_contrast=1.10
-		e.adjustment_saturation=1.14
+	# Keep sunlit wood below clipping and preserve cooler shaded surfaces
+	# rather than washing the whole plaza with unmodulated orange light.
+	e.adjustment_enabled=true
+	e.adjustment_brightness=.96
+	e.adjustment_contrast=1.10
+	e.adjustment_saturation=1.06
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color("#d4d8df")
-	e.ambient_light_energy = 0.48
+	e.ambient_light_color = Color("#c4d2e7")
+	e.ambient_light_energy = 0.38
 	e.fog_enabled = true
-	e.fog_density = 0.0035
-	e.fog_light_color = Color("#d6c6b5")
+	e.fog_density = 0.0065
+	e.fog_light_color = Color("#c6b7ad")
 	e.fog_sky_affect = 0.0
 	world.environment = e
 	add_child(world)
 	var sun := DirectionalLight3D.new()
 	sun_light=sun
 	sun.rotation_degrees = Vector3(-39,-53,0)
-	sun.light_energy = .94
-	sun.light_color = Color("#ffe4c7")
+	sun.light_energy = .76
+	sun.light_color = Color("#ffe7d4")
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 28.0
-	sun.shadow_bias = .17
-	sun.shadow_normal_bias = 1.45
+	sun.shadow_bias = .10
+	sun.shadow_normal_bias = 0.8
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_blend_splits=true
 	sun.shadow_blur=1.6
@@ -336,6 +340,18 @@ func make_objective() -> void:
 	capture_mat.albedo_color = PALE
 	capture_ring.material_override = capture_mat
 	capture_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var ring_plane:=PlaneMesh.new()
+	ring_plane.size=Vector2.ONE*(HILL_RADIUS*2.0+.45)
+	var glow:=MeshInstance3D.new()
+	glow.mesh=ring_plane
+	capture_glow_mat=ShaderMaterial.new()
+	capture_glow_mat.shader=preload("res://assets/capture_ring.gdshader")
+	capture_glow_mat.set_shader_parameter("tint",PALE)
+	capture_glow_mat.set_shader_parameter("radius",HILL_RADIUS/(HILL_RADIUS*2.0+.45))
+	glow.material_override=capture_glow_mat
+	glow.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	capture_ring.add_child(glow)
+	glow.position.y=-.018
 	capture_sign = Label3D.new()
 	capture_sign.text = "A"
 	capture_sign.font_size = 62
@@ -385,6 +401,7 @@ func update_objective(delta: float) -> void:
 			capture_tick-=1.0
 			score[capture_owner]+=1
 	capture_mat.albedo_color=capture_color()
+	capture_glow_mat.set_shader_parameter("tint",capture_color())
 	capture_sign.modulate=capture_color()
 	if max(score[0],score[1])>=HILL_LIMIT:
 		finish_round()
@@ -416,6 +433,8 @@ func make_actor(team: int, is_player: bool, pos: Vector3) -> CharacterBody3D:
 	a.set_meta("shift_until",0.0)
 	a.set_meta("shift_next",rng.randf_range(1.0,2.4))
 	a.set_meta("shift_goal",pos)
+	a.set_meta("cover_until",0.0)
+	a.set_meta("cover_goal",pos)
 	a.set_meta("home",pos)
 	a.set_meta("delay",rng.randf_range(0.4,1.2))
 	a.set_meta("respawn",0.0)
@@ -433,7 +452,7 @@ func make_actor(team: int, is_player: bool, pos: Vector3) -> CharacterBody3D:
 	if is_player:
 		camera = Camera3D.new()
 		camera.position.y = 1.6
-		camera.fov = 68
+		camera.fov = 60
 		camera.near = 0.05
 		camera.far = 75.0
 		a.add_child(camera)
@@ -478,12 +497,17 @@ func make_fighter(a: CharacterBody3D, team: int) -> void:
 		animator.callback_mode_process=AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 		animator.play("Ready")
 		model.set_meta("animator",animator)
-	var emitter: Node3D = (load("res://assets/emitter_carbine_lod.glb") as PackedScene).instantiate()
+	var emitter: Node3D = (load("res://assets/emitter_carbine_v2_lod.glb") as PackedScene).instantiate()
 	model.add_child(emitter)
 	emitter.rotation.y = PI
-	emitter.position = Vector3(.11,1.24,-.36)
-	emitter.scale = Vector3(.70,.70,.70)
+	emitter.position = Vector3(.10,1.24 if variant==1 else 1.18,-.36)
+	emitter.scale = Vector3.ONE*.62
 	model.set_meta("prop_lod",emitter)
+	var skeleton:=figure.find_child("Skeleton3D",true,false) as Skeleton3D
+	if skeleton:
+		model.set_meta("rig_skeleton",skeleton)
+		model.set_meta("right_hand",skeleton.find_bone("RightHand"))
+		model.set_meta("left_hand",skeleton.find_bone("LeftHand"))
 	var bot_flash:=ball(model,Vector3(.11,1.27,-.81),Vector3(.11,.105,.17),Color("#ffe5a0"))
 	bot_flash.name="BotPulseFlash"
 	var bfm:=StandardMaterial3D.new()
@@ -676,7 +700,7 @@ func set_shadow_tier(tier: int) -> void:
 	sun_light.directional_shadow_max_distance=[28.0,20.0,13.0,13.0][shadow_tier]
 	sun_light.shadow_enabled=shadow_tier<3
 	get_viewport().mesh_lod_threshold=1.0 if graphics_mode==2 else [1.3,2.0,3.0,4.0][shadow_tier]
-	get_viewport().msaa_3d=Viewport.MSAA_2X if graphics_mode==2 and RenderingServer.get_current_rendering_method()=="mobile" else Viewport.MSAA_DISABLED
+	get_viewport().msaa_3d=Viewport.MSAA_2X if graphics_mode==2 else Viewport.MSAA_DISABLED
 	if art.has_method("set_fallback_shadows"): art.set_fallback_shadows(shadow_tier==3)
 	for a in actors:
 		if a==player: continue
@@ -876,7 +900,7 @@ func leave_round() -> void:
 	player.rotation.y=0
 	camera.rotation.x=0
 	player.reset_physics_interpolation()
-	camera.fov=68
+	camera.fov=60
 	refresh_preview()
 	menu_dirty=true
 
@@ -889,7 +913,7 @@ func new_emitter(slot: int) -> Node3D:
 func make_weapon() -> void:
 	gun = Node3D.new()
 	camera.add_child(gun)
-	gun.position = Vector3(.423,-.255,-.563)
+	gun.position = Vector3(.40,-.255,-.62)
 	gun.rotation.y = deg_to_rad(17.0)
 	for slot in range(MAGAZINES.size()):
 		var emitter := new_emitter(slot)
@@ -922,8 +946,8 @@ func make_lobby_display() -> void:
 	player.rotation.y=0.0
 	lobby_figure = Node3D.new()
 	camera.add_child(lobby_figure)
-	lobby_figure.position = Vector3(1.00,-1.30,-1.92)
-	lobby_figure.rotation.y = -0.35
+	lobby_figure.position = Vector3(1.20,-1.23,-2.36)
+	lobby_figure.rotation.y = -.48
 	var base := CylinderMesh.new()
 	base.top_radius = .44
 	base.bottom_radius = .53
@@ -976,6 +1000,8 @@ func begin_round() -> void:
 	capture_contested=false
 	capture_tick=0
 	capture_ring.visible=objective_mode
+	capture_mat.albedo_color=PALE
+	capture_glow_mat.set_shader_parameter("tint",PALE)
 	capture_sign.visible=objective_mode
 	feed_time=0
 	medkits=3
@@ -1013,6 +1039,8 @@ func reset_actor(a: CharacterBody3D) -> void:
 	a.set_meta("shift_until",0.0)
 	a.set_meta("shift_next",ROUND_TIME-remaining+rng.randf_range(.8,2.0))
 	a.set_meta("shift_goal",a.position)
+	a.set_meta("cover_until",0.0)
+	a.set_meta("cover_goal",a.position)
 	if a.has_meta("enemy"): a.remove_meta("enemy")
 	a.set_meta("seen",false)
 	a.velocity = Vector3.ZERO
@@ -1092,7 +1120,7 @@ func finish_round() -> void:
 	player.rotation.y=0
 	camera.rotation.x=0
 	player.reset_physics_interpolation()
-	camera.fov=68
+	camera.fov=60
 	move_id = -1
 	look_id = -1
 	trigger = false
@@ -1229,7 +1257,7 @@ func bot_think(a: CharacterBody3D) -> void:
 		target=Vector3(side*1.6,0,side*1.2)
 	if seen:
 		var distance := a.position.distance_to(enemy.position)
-		if distance<14.0:
+		if distance<14.0 and (role!="flank" or a.position.z*side<0.0 or distance<7.5):
 			state="engage"
 			target=a.position
 			var elapsed:=ROUND_TIME-remaining
@@ -1251,7 +1279,7 @@ func bot_think(a: CharacterBody3D) -> void:
 					a.set_meta("shift_goal",candidate)
 					a.set_meta("shift_until",elapsed+.8)
 				a.set_meta("shift_next",elapsed+rng.randf_range(1.6,2.8))
-		if float(a.get_meta("health"))+float(a.get_meta("armor"))<65 or distance<3.0:
+		if float(a.get_meta("health"))+float(a.get_meta("armor"))<(95 if role=="support" else 70) or distance<3.0:
 			var best := INF
 			for c in covers:
 				var cost := a.position.distance_squared_to(c)
@@ -1259,8 +1287,14 @@ func bot_think(a: CharacterBody3D) -> void:
 					best=cost
 					target=c
 					state="cover"
+			if state=="cover":
+				a.set_meta("cover_goal",target)
+				a.set_meta("cover_until",ROUND_TIME-remaining+1.35)
 		elif distance>14.0 and role!="flank":
 			target=enemy.position
+	if ROUND_TIME-remaining<float(a.get_meta("cover_until",0.0)):
+		target=a.get_meta("cover_goal")
+		state="cover"
 	var old_goal: Vector3 = a.get_meta("goal")
 	if target.distance_squared_to(old_goal)>1.0 or a.get_meta("path").is_empty():
 		a.set_meta("path",route_to(a.position,target))
@@ -1353,8 +1387,23 @@ func bot_tick(a: CharacterBody3D,delta: float) -> void:
 		var interval:=delta if dist_sq<144.0 else (1.0/30.0 if dist_sq<400.0 else 1.0/15.0)
 		if accumulated+.0001>=interval:
 			animator.advance(accumulated)
+			follow_bot_hands(model)
 			accumulated=0
 		a.set_meta("anim_accum",accumulated)
+
+func follow_bot_hands(model:Node3D) -> void:
+	var skeleton:=model.get_meta("rig_skeleton",null) as Skeleton3D
+	var prop:=model.get_meta("prop_lod",null) as Node3D
+	if skeleton==null or prop==null:return
+	var left:int=model.get_meta("left_hand",-1)
+	var right:int=model.get_meta("right_hand",-1)
+	if left<0 or right<0:return
+	# The visual prop follows the actual animated hands, not the actor origin.
+	var l:=model.to_local(skeleton.to_global(skeleton.get_bone_global_pose(left).origin))
+	var r:=model.to_local(skeleton.to_global(skeleton.get_bone_global_pose(right).origin))
+	prop.position=(l+r)*.5+Vector3(.09,.025,-.05)
+	var f:=model.get_node_or_null("BotPulseFlash") as MeshInstance3D
+	if f:f.position=prop.position+Vector3(0,.04,-.42)
 
 func _process(_delta: float) -> void:
 	if not active or paused or DisplayServer.get_name()=="headless":
@@ -1412,8 +1461,8 @@ func _physics_process(delta: float) -> void:
 	refresh_aim_assist(delta)
 	look_sway=look_sway.lerp(Vector2.ZERO,minf(delta*8.0,1.0))
 	shot_kick=move_toward(shot_kick,0,delta*.45)
-	camera.fov=lerpf(camera.fov,(32.0 if weapon_slot==2 else 50.0) if aim_down else (73.0 if sprinting else 68.0),minf(delta*12,1))
-	gun.position.x=lerpf(gun.position.x,(.02 if aim_down else .423)+look_sway.x*.025,minf(delta*12,1))
+	camera.fov=lerpf(camera.fov,(32.0 if weapon_slot==2 else 46.0) if aim_down else (66.0 if sprinting else 60.0),minf(delta*12,1))
+	gun.position.x=lerpf(gun.position.x,(.02 if aim_down else .40)+look_sway.x*.025,minf(delta*12,1))
 	remaining -= delta
 	if remaining <= 0:
 		remaining = 0
@@ -1423,7 +1472,7 @@ func _physics_process(delta: float) -> void:
 	fire_flash = maxf(0, fire_flash-delta)
 	fire_left = maxf(0, fire_left-delta)
 	flash.visible = fire_flash>0
-	gun.position.z = lerpf(gun.position.z,-.563+shot_kick,delta*20)
+	gun.position.z = lerpf(gun.position.z,-.62+shot_kick,delta*20)
 	var speed:float=player.get_real_velocity().slide(Vector3.UP).length()
 	movement_phase+=delta*speed*2.85
 	var bob:float=sin(movement_phase)*.013*minf(speed/5.0,1.0)
@@ -1616,9 +1665,27 @@ func run_visual_test() -> void:
 	begin_round()
 	for i in range(55):await get_tree().physics_frame
 	ok=(await save_visual_frame("live-spawn")) and ok
+	# Drive the same touch control as a player for a genuine approach.
+	auto_fire=false
+	var tap:=InputEventScreenTouch.new()
+	tap.index=3
+	tap.position=Vector2(135,500)
+	tap.pressed=true
+	_input(tap)
+	var drag:=InputEventScreenDrag.new()
+	drag.index=3
+	drag.position=Vector2(135,434)
+	drag.relative=Vector2(0,-66)
+	_input(drag)
+	for i in range(145):await get_tree().physics_frame
+	tap.pressed=false
+	_input(tap)
+	for i in range(12):await get_tree().physics_frame
+	ok=(await save_visual_frame("live-approach")) and ok
+	auto_fire=true
 	# Deterministic camera/pose alignment used to compare against concept art.
 	set_physics_process(false)
-	var positions:Array[Vector3]=[Vector3(-.6,.12,7.8),Vector3(-2.75,.12,6.1),Vector3(3.1,.12,4.0),Vector3(-5.0,.12,-.5),Vector3(.8,.12,-.4),Vector3(4.0,.12,-6),Vector3(-3.5,.12,-9),Vector3(10,.12,-8)]
+	var positions:Array[Vector3]=[Vector3(-.2,.12,7.6),Vector3(-1.9,.12,5.6),Vector3(2.6,.12,4.8),Vector3(-5.0,.12,-.5),Vector3(.8,.12,-.4),Vector3(4.0,.12,-6),Vector3(-3.5,.12,-9),Vector3(10,.12,-8)]
 	for i in range(actors.size()):
 		reset_actor(actors[i])
 		actors[i].position=positions[i]
@@ -1630,7 +1697,8 @@ func run_visual_test() -> void:
 			if animator:
 				animator.play("Stride" if i==1 or i==2 else "Ready")
 				animator.advance(.16+float(i%3)*.10)
-	yaw=-.24
+				follow_bot_hands(model)
+	yaw=-.30
 	pitch=.025
 	player.rotation.y=yaw
 	camera.rotation.x=pitch
@@ -1638,7 +1706,12 @@ func run_visual_test() -> void:
 	camera.reset_physics_interpolation()
 	capture_owner=0
 	capture_progress=1.0
+	capture_contested=false
+	hit_flash=0.0
+	hit_number_time=0.0
+	feed_time=0.0
 	capture_mat.albedo_color=BLUE
+	capture_glow_mat.set_shader_parameter("tint",BLUE)
 	capture_sign.modulate=BLUE
 	score=[86,64]
 	remaining=272
@@ -1692,6 +1765,18 @@ func run_self_test() -> void:
 		for si in range(mi.mesh.get_surface_count()):
 			prop_tris+=int(mi.mesh.surface_get_array_index_len(si)/3.0)
 	ok = check(prop_surfaces==1 and prop_tris>500 and prop_tris<1500,"lightweight one-material held prop") and ok
+	var pose_model:=actors[1].get_node("Fighter") as Node3D
+	var pose_animator:=pose_model.get_meta("animator") as AnimationPlayer
+	pose_animator.play("Ready")
+	pose_animator.seek(.12,true)
+	follow_bot_hands(pose_model)
+	var ready_position:Vector3=pose_model.get_meta("prop_lod").position
+	pose_animator.play("Stride")
+	pose_animator.seek(.12,true)
+	follow_bot_hands(pose_model)
+	var stride_position:Vector3=pose_model.get_meta("prop_lod").position
+	ok=check(ready_position.distance_to(stride_position)>.04,"held prop follows animated hands") and ok
+	pose_animator.play("Ready")
 	ok = check(camera.current and player.is_on_floor(),"player camera and ground collision") and ok
 	ok = check(ammo==27 and remaining>0,"round initializes") and ok
 	var open_door:Dictionary=ray_hit(Vector3(-7.1,1.5,-1.6),Vector3(-8.95,1.5,-1.6),player)

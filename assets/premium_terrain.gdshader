@@ -10,7 +10,7 @@ void vertex(){
 }
 void fragment(){
     vec2 p=world_pos.xz;
-    vec2 buv=p*.63;
+    vec2 buv=p*.43;
     vec2 suv=p*.82;
     vec3 b=texture(bricks,buv).rgb;
     vec3 s=texture(sand,suv).rgb;
@@ -21,8 +21,8 @@ void fragment(){
     float track=1.0-smoothstep(.8,2.6,abs(abs(p.x)-18.0));
     float paved=clamp(strip*(.55+.42*plaza)+edge*.8+track*.42,0.0,1.0);
     // Wide worn cobblestone path and sandy side streets, no visible rectangle seam.
-    float mottling=.86+.24*texture(sand,p*.18).g;
-    vec3 brick_grade=b*vec3(1.14,1.02,.93);
+    float mottling=.80+.30*texture(sand,p*.18).g;
+    vec3 brick_grade=b*vec3(1.04,.94,.88);
     vec3 sand_grade=s*vec3(1.04,.96,.87)*mottling;
     ALBEDO=mix(sand_grade,brick_grade,paved);
     NORMAL_MAP=mix(texture(sand_normal,suv).rgb,texture(brick_normal,buv).rgb,paved);

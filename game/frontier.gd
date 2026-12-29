@@ -119,6 +119,8 @@ func use_baked(id:String,p:Vector3,angle:float,scale_:float) -> Node3D:
 	var path:String="frontier_"+id+"_baked"
 	var premium:Dictionary={"saloon":"premium_saloon","store":"premium_trade","hotel":"premium_hotel","wagon":"premium_wagon","crate":"premium_crate","barrel":"premium_barrel"}
 	if premium.has(id) and absf(p.z)<34.0: path=premium[id]
+	if id in ["hotel","store"] and (absf(p.z)>23 or absf(p.x)>20) and ResourceLoader.exists("res://assets/"+str(premium[id])+"_atlas.glb"):
+		path=str(premium[id])+"_atlas"
 	if not baked_scenes.has(path):
 		baked_scenes[path]=load("res://assets/"+path+".glb")
 	var root:Node3D=(baked_scenes[path] as PackedScene).instantiate()
@@ -138,7 +140,10 @@ func use_baked(id:String,p:Vector3,angle:float,scale_:float) -> Node3D:
 				mat.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 				mat.roughness=.88
 				mat.metallic_specular=.17
-				if id=="rock": mat.albedo_color=Color("#b09a80")
+				if path.begins_with("premium_") and not path.ends_with("_atlas"):
+					var name_:=mat.resource_name.to_lower()
+					if name_=="trim":mat.albedo_color=Color("#e2d4c3")
+					elif name_=="canvas":mat.albedo_color=Color("#d4c6b7")
 	return root
 
 func building(id:String,p:Vector3,angle:float,scale_:float,title:String,show_sign:=true,with_collision:=true) -> void:
@@ -414,6 +419,140 @@ func add_contact_shadows() -> void:
 	mi.set_meta("frontier_independent",true)
 	arena.add_child(mi)
 
+# Hand-shaped distant sandstone mesas. Layered irregular profiles instead
+# of the old oversized arch, with a lightly hazed, warm silhouette.
+func mesa(p:Vector3,w:float,d:float,h:float,seed_:int) -> void:
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=seed_
+	var rings:Array[PackedVector3Array]=[]
+	var steps:=48
+	var heights:Array[float]=[0.0,.13,.24,.31,.43,.50,.53,.69,.76,.80,.88,.94,1.0]
+	var widths:Array[float]=[1.16,1.0,.86,.81,.76,.74,.69,.66,.57,.53,.48,.42,.33]
+	var uneven:Array[float]=[]
+	for i in range(steps):
+		var a:=TAU*float(i)/steps
+		uneven.append(.10*sin(3*a+seed_)+.06*cos(7*a+.45)+.03*sin(17*a+1.5))
+	for j in range(heights.size()):
+		var ring:=PackedVector3Array()
+		for i in range(steps):
+			var a:=TAU*float(i)/steps
+			var r:=widths[j]*(1.0+uneven[i]+rng.randf_range(-.018,.018))
+			var ht:=heights[j]*h+sin(a*4+seed_)*.28*(.2+heights[j])
+			ring.append(p+Vector3(cos(a)*w*r*.5+.35*sin(j*.7),ht,sin(a)*d*r*.5))
+		rings.append(ring)
+	var st:=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var tex_colors:Array[Color]=[Color("#ac8069"),Color("#bc9075"),Color("#9c755f"),Color("#bd9277"),Color("#a77c67"),Color("#9c7160"),Color("#bd9176"),Color("#b48771"),Color("#9e7664"),Color("#bd927b"),Color("#a97c69"),Color("#c79b80")]
+	for j in range(rings.size()-1):
+		for i in range(steps):
+			var k:=(i+1)%steps
+			var pts:=[rings[j][i],rings[j][k],rings[j+1][k],rings[j+1][i]]
+			var col:=tex_colors[j].lightened(rng.randf_range(-.04,.04))
+			for n in [0,2,1,0,3,2]:
+				st.set_color(col)
+				st.set_uv(Vector2(float(i+(1 if n==1 or n==2 else 0))*.14,pts[n].y*.20))
+				st.add_vertex(pts[n])
+	for i in range(steps):
+		for v in [rings[-1][i],p+Vector3(0,h,0),rings[-1][(i+1)%steps]]:
+			st.set_color(Color("#b99078"))
+			st.set_uv(Vector2(v.x*.14,v.z*.14))
+			st.add_vertex(v)
+	st.generate_normals()
+	var mi:=MeshInstance3D.new()
+	mi.mesh=st.commit()
+	if not frontier_mats.has("mesa"):
+		var mat:=StandardMaterial3D.new()
+		mat.vertex_color_use_as_albedo=true
+		mat.albedo_texture=load("res://assets/frontier_wall.jpg")
+		mat.roughness=1.0
+		mat.cull_mode=BaseMaterial3D.CULL_DISABLED
+		frontier_mats["mesa"]=mat
+	mi.material_override=frontier_mats["mesa"]
+	mi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.set_meta("frontier_independent",true)
+	arena.add_child(mi)
+
+func landmark_beam(root:Node3D,a:Vector3,b:Vector3,thickness:float,col:Color) -> void:
+	var m:MeshInstance3D=arena.box(root,(a+b)*.5,Vector3(thickness,a.distance_to(b),thickness),col)
+	m.quaternion=Quaternion(Vector3.UP,(b-a).normalized())
+	m.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+func landmark_cylinder(root:Node3D,p:Vector3,bottom:float,top:float,h:float,col:Color) -> void:
+	var cylinder:=CylinderMesh.new()
+	cylinder.bottom_radius=bottom
+	cylinder.top_radius=top
+	cylinder.height=h
+	cylinder.radial_segments=24
+	cylinder.rings=1
+	var m:MeshInstance3D=arena.mesh(root,cylinder,p,col)
+	m.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+# Distant town landmarks are outside the playable boundary and have no collision.
+func water_tower(p:Vector3) -> void:
+	var n:=Node3D.new()
+	arena.add_child(n)
+	n.position=p
+	var iron:=Color("#514b43")
+	var plank:=Color("#825c43")
+	for x in [-1,1]:
+		for z in [-1,1]:
+			var foot:=Vector3(float(x)*2.1,0,float(z)*2.1)
+			var top:=Vector3(float(x)*1.48,9.3,float(z)*1.48)
+			landmark_beam(n,foot,top,.26,plank)
+	for y in [2.4,5.6,8.2]:
+		var radius:=lerpf(2.1,1.48,float(y)/9.3)
+		for a in [-1,1]:
+			var x:=float(a)*radius
+			landmark_beam(n,Vector3(x,y,-radius),Vector3(x,y,radius),.18,iron)
+			landmark_beam(n,Vector3(-radius,y,x),Vector3(radius,y,x),.18,iron)
+			landmark_beam(n,Vector3(-radius,y-1.6,x),Vector3(radius,y+1.3,x),.11,plank)
+			landmark_beam(n,Vector3(x,y-1.6,-radius),Vector3(x,y+1.3,radius),.11,plank)
+	landmark_cylinder(n,Vector3(0,9.25,0),2.65,2.65,.23,iron)
+	landmark_cylinder(n,Vector3(0,11.0,0),2.32,2.32,3.3,Color("#8b614e"))
+	for y in [9.56,10.48,11.70,12.42]:
+		landmark_cylinder(n,Vector3(0,y,0),2.36,2.36,.10,iron)
+	landmark_cylinder(n,Vector3(0,12.86,0),2.65,.16,.75,Color("#6b4937"))
+	landmark_cylinder(n,Vector3(0,13.32,0),.12,.08,.28,iron)
+	for i in range(18):
+		var a:=TAU*float(i)/18.0
+		landmark_beam(n,Vector3(cos(a)*2.33,9.42,sin(a)*2.33),Vector3(cos(a)*2.33,12.54,sin(a)*2.33),.047,Color("#584336"))
+	arena.make_sign(n,Vector3(0,11.42,2.34),"COPPER",Color("#dec2a0"),67)
+
+func windmill(p:Vector3) -> void:
+	var n:=Node3D.new()
+	arena.add_child(n)
+	n.position=p
+	var iron:=Color("#645447")
+	for x in [-1,1]:
+		for z in [-1,1]:
+			landmark_beam(n,Vector3(x*1.65,0,z*1.65),Vector3(x*.30,11.0,z*.30),.11,iron)
+	for y in [2.5,5.2,8.0]:
+		var r:=lerpf(1.65,.3,float(y)/11.0)
+		for k in [-1,1]:
+			var a:=float(k)*r
+			landmark_beam(n,Vector3(-r,y,a),Vector3(r,y,a),.08,iron)
+			landmark_beam(n,Vector3(a,y,-r),Vector3(a,y,r),.08,iron)
+			landmark_beam(n,Vector3(-r,y-1.1,a),Vector3(r,y+1.1,a),.065,iron)
+			landmark_beam(n,Vector3(a,y-1.1,-r),Vector3(a,y+1.1,r),.065,iron)
+	var rotor:=Node3D.new()
+	n.add_child(rotor)
+	rotor.position=Vector3(0,10.7,.58)
+	rotor.rotation_degrees.y=18
+	var rim:=TorusMesh.new()
+	rim.inner_radius=2.15
+	rim.outer_radius=2.24
+	rim.rings=40
+	rim.ring_segments=5
+	var ring:MeshInstance3D=arena.mesh(rotor,rim,Vector3.ZERO,iron,Vector3(90,0,0))
+	ring.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for j in range(12):
+		var a:=TAU*float(j)/12.0
+		var b:=Vector3(cos(a),sin(a),0)
+		landmark_beam(rotor,b*.33,b*2.15,.048,iron)
+		var blade:MeshInstance3D=arena.box(rotor,b*1.63,Vector3(.34,1.12,.06),Color("#af9172"),Vector3(0,-18,rad_to_deg(a)-90))
+		blade.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	arena.ball(rotor,Vector3.ZERO,Vector3(.48,.48,.30),iron).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
 func horizon_frontage() -> void:
 	# The outer collision limit is unchanged. The visible backdrop is a row of
 	# original frontier buildings and rail fencing instead of a solid brown wall.
@@ -551,12 +690,15 @@ func setup_world() -> void:
 	horizon_frontage()
 	# Large ochre geology and water architecture on the horizon are culled
 	# separately. They sit beyond play bounds, no costly physics meshes.
-	use_baked("rock",Vector3(-33,0,-58),24,2.7)
-	use_baked("rock",Vector3(7,0,-53),67,2.8)
-	use_baked("rock",Vector3(-15,0,52),-75,2.6)
-	use_baked("rock",Vector3(34,0,-65),-17,3.2)
-	use_baked("rock",Vector3(-42,0,48),-40,3.2)
-	use_baked("rock",Vector3(43,0,53),22,3.0)
+	mesa(Vector3(-33,-.15,-67),28,16,15,37)
+	mesa(Vector3(4,-.15,-78),38,21,19,61)
+	mesa(Vector3(25,-.15,-88),45,28,21,73)
+	mesa(Vector3(-18,-.15,78),39,23,17,89)
+	mesa(Vector3(-43,-.15,58),33,26,16,13)
+	mesa(Vector3(43,-.15,70),42,27,19,31)
+	water_tower(Vector3(-13,0,-42))
+	windmill(Vector3(-2,0,-45))
+	water_tower(Vector3(17,0,44))
 	piece("058",Vector3(-24,0,-29),0,Vector3.ONE*1.7)
 	piece("059",Vector3(23,0,-30),180,Vector3.ONE*1.7)
 	piece("056",Vector3(31,0,20),90)
@@ -647,6 +789,7 @@ func batch_static_geometry() -> void:
 	# spatial sector; avoid destroying frustum culling across the 64m map.
 	var groups:Dictionary={}
 	var materials:Dictionary={}
+	var shadow_modes:Dictionary={}
 	var count:=0
 	var tris:int=0
 	for child in arena.find_children("*","MeshInstance3D",true,false):
@@ -657,12 +800,13 @@ func batch_static_geometry() -> void:
 		for surf in range(n.mesh.get_surface_count()):
 			var mat:Material=n.material_override if n.material_override else n.get_active_material(surf)
 			if mat==null:mat=arena.material(Color.WHITE)
-			var key:=str(mat.get_instance_id())+str(sector)
+			var key:=str(mat.get_instance_id())+str(sector)+str(n.cast_shadow)
 			if not groups.has(key):
 				var t:=SurfaceTool.new()
 				t.begin(Mesh.PRIMITIVE_TRIANGLES)
 				groups[key]=t
 				materials[key]=mat
+				shadow_modes[key]=n.cast_shadow
 			var tool:SurfaceTool=groups[key]
 			tool.append_from(n.mesh,surf,n.global_transform)
 		n.hide()
@@ -673,6 +817,7 @@ func batch_static_geometry() -> void:
 		var n:=MeshInstance3D.new()
 		n.mesh=tool.commit()
 		n.material_override=materials[key]
+		n.cast_shadow=shadow_modes[key]
 		arena.add_child(n)
 		for i in range(n.mesh.get_surface_count()):
 			tris+=n.mesh.surface_get_array_index_len(i)/3 if n.mesh.surface_get_array_index_len(i)>0 else n.mesh.surface_get_array_len(i)/3
