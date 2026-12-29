@@ -13,7 +13,7 @@ const CADENCE := [.18,.7,1.05,.11]
 const RELOADS := [1.1,1.4,1.5,1.8]
 const DAMAGE := [25.0,45.0,65.0,15.0]
 const WEAPON_NAMES := ["КАРАБИН","ШТУРМ","ТОЧНОСТЬ","ПОДДЕРЖКА"]
-const WEAPON_ASSETS := ["emitter_carbine_v2","emitter_close_v2","emitter_precision_v2","emitter_support_v2"]
+const WEAPON_ASSETS := ["emitter_carbine_v2_ao","emitter_close_v2_ao","emitter_precision_v2_ao","emitter_support_v2_ao"]
 const ROUND_TIME := 300.0
 const HILL_LIMIT := 150
 const HILL_RADIUS := 3.5
@@ -700,7 +700,7 @@ func set_shadow_tier(tier: int) -> void:
 	sun_light.directional_shadow_max_distance=[28.0,20.0,13.0,13.0][shadow_tier]
 	sun_light.shadow_enabled=shadow_tier<3
 	get_viewport().mesh_lod_threshold=1.0 if graphics_mode==2 else [1.3,2.0,3.0,4.0][shadow_tier]
-	get_viewport().msaa_3d=Viewport.MSAA_2X if graphics_mode==2 else Viewport.MSAA_DISABLED
+	get_viewport().msaa_3d=Viewport.MSAA_2X if graphics_mode==2 and RenderingServer.get_current_rendering_method()=="mobile" else Viewport.MSAA_DISABLED
 	if art.has_method("set_fallback_shadows"): art.set_fallback_shadows(shadow_tier==3)
 	for a in actors:
 		if a==player: continue
@@ -908,7 +908,15 @@ func new_emitter(slot: int) -> Node3D:
 	var asset: String = "res://assets/"+WEAPON_ASSETS[slot]+".glb"
 	if not ResourceLoader.exists(asset):
 		asset = "res://assets/pulse_emitter.glb"
-	return (load(asset) as PackedScene).instantiate() as Node3D
+	var model:Node3D=(load(asset) as PackedScene).instantiate() as Node3D
+	for child in model.find_children("*","MeshInstance3D",true,false):
+		var mi:=child as MeshInstance3D
+		for i in range(mi.mesh.get_surface_count()):
+			var mat:=mi.mesh.surface_get_material(i) as StandardMaterial3D
+			if mat and mat.ao_enabled:
+				mat.ao_light_affect=.72
+				mat.ao_on_uv2=true
+	return model
 
 func make_weapon() -> void:
 	gun = Node3D.new()
@@ -926,7 +934,7 @@ func make_weapon() -> void:
 		tint_emitter(emitter,selected_skin[slot])
 	weapon_model = weapons[0]
 	secondary_model = weapons[1]
-	var arms := (load("res://assets/view_arms_v2.glb") as PackedScene).instantiate() as Node3D
+	var arms := (load("res://assets/view_arms_v2_ao.glb") as PackedScene).instantiate() as Node3D
 	gun.add_child(arms)
 	arms.rotation.y = PI
 	arms.position = weapon_model.position
@@ -938,7 +946,13 @@ func make_weapon() -> void:
 	fm.emission = Color("#ffe4a0")
 	flash.visible = false
 	for child in gun.find_children("*","MeshInstance3D",true,false):
-		(child as MeshInstance3D).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var mi:=child as MeshInstance3D
+		mi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		for i in range(mi.mesh.get_surface_count()):
+			var mat:=mi.mesh.surface_get_material(i) as StandardMaterial3D
+			if mat and mat.ao_enabled:
+				mat.ao_light_affect=.72
+				mat.ao_on_uv2=true
 
 func make_lobby_display() -> void:
 	# The showcase uses the actual saloon interior, then begin_round restores the spawn.
@@ -1685,11 +1699,11 @@ func run_visual_test() -> void:
 	auto_fire=true
 	# Deterministic camera/pose alignment used to compare against concept art.
 	set_physics_process(false)
-	var positions:Array[Vector3]=[Vector3(-.2,.12,7.6),Vector3(-1.9,.12,5.6),Vector3(2.6,.12,4.8),Vector3(-5.0,.12,-.5),Vector3(.8,.12,-.4),Vector3(4.0,.12,-6),Vector3(-3.5,.12,-9),Vector3(10,.12,-8)]
+	var positions:Array[Vector3]=[Vector3(-.2,.12,7.6),Vector3(-1.0,.12,4.7),Vector3(3.4,.12,2.4),Vector3(-5.0,.12,-.5),Vector3(.8,.12,-.4),Vector3(4.0,.12,-6),Vector3(-3.5,.12,-9),Vector3(10,.12,-8)]
 	for i in range(actors.size()):
 		reset_actor(actors[i])
 		actors[i].position=positions[i]
-		actors[i].rotation.y=PI if i>=4 else 0
+		actors[i].rotation.y=PI if i>=4 else (-.25 if i==1 else 0.0)
 		actors[i].reset_physics_interpolation()
 		if i>0:
 			var model:=actors[i].get_node("Fighter") as Node3D
@@ -1731,6 +1745,11 @@ func run_visual_test() -> void:
 	set_physics_process(true)
 	for i in range(120):await get_tree().physics_frame
 	ok=(await save_visual_frame("live-plaza")) and ok
+	# Sequential actual rendered frames for gait / hand-pose inspection.
+	# Keep these explicitly diagnostic: the match resumed from staged positions.
+	for i in range(6):
+		for step in range(5):await get_tree().physics_frame
+		ok=(await save_visual_frame("motion-%02d"%i)) and ok
 	print("ARENA_VISUAL_TEST ", "PASS" if ok else "FAIL")
 	get_tree().quit(0 if ok else 1)
 

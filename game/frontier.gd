@@ -38,14 +38,25 @@ func paint(n:MeshInstance3D, key:String, tint:Color=Color.WHITE, repeat:=1.0, _b
 	if not frontier_mats.has(id):
 		var m:=StandardMaterial3D.new()
 		m.albedo_color=tint
-		m.albedo_texture=load("res://assets/premium_teal.jpg" if key=="blue" else ("res://assets/premium_trim.jpg" if key=="wood" else "res://assets/frontier_"+key+".jpg"))
+		if key=="brick":
+			m.albedo_texture=load("res://assets/copper_brick.jpg")
+			m.normal_enabled=true
+			m.normal_texture=load("res://assets/copper_brick_n.jpg")
+			m.normal_scale=.78
+			m.uv1_triplanar=true
+			m.uv1_world_triplanar=true
+			m.uv1_scale=Vector3.ONE*.85
+			m.roughness=.91
+			m.metallic_specular=.13
+		else:
+			m.albedo_texture=load("res://assets/premium_teal.jpg" if key=="blue" else ("res://assets/premium_trim.jpg" if key=="wood" else "res://assets/frontier_"+key+".jpg"))
 		if key in ["blue","wall"]:
 			m.normal_enabled=true
 			m.normal_texture=load("res://assets/frontier_"+key+"_n.jpg")
 			m.normal_scale=.48
 		m.roughness=.92
 		m.metallic_specular=.18
-		m.uv1_scale=Vector3(repeat,repeat,1)
+		if key!="brick": m.uv1_scale=Vector3(repeat,repeat,1)
 		m.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		frontier_mats[id]=m
 	n.material_override=frontier_mats[id]
@@ -119,6 +130,7 @@ func use_baked(id:String,p:Vector3,angle:float,scale_:float) -> Node3D:
 	var path:String="frontier_"+id+"_baked"
 	var premium:Dictionary={"saloon":"premium_saloon","store":"premium_trade","hotel":"premium_hotel","wagon":"premium_wagon","crate":"premium_crate","barrel":"premium_barrel"}
 	if premium.has(id) and absf(p.z)<34.0: path=premium[id]
+	if id in ["saloon","wagon"]: path=str(premium[id])+"_ao"
 	if id in ["hotel","store"] and (absf(p.z)>23 or absf(p.x)>20) and ResourceLoader.exists("res://assets/"+str(premium[id])+"_atlas.glb"):
 		path=str(premium[id])+"_atlas"
 	if not baked_scenes.has(path):
@@ -142,8 +154,19 @@ func use_baked(id:String,p:Vector3,angle:float,scale_:float) -> Node3D:
 				mat.metallic_specular=.17
 				if path.begins_with("premium_") and not path.ends_with("_atlas"):
 					var name_:=mat.resource_name.to_lower()
-					if name_=="trim":mat.albedo_color=Color("#e2d4c3")
-					elif name_=="canvas":mat.albedo_color=Color("#d4c6b7")
+					if mat.ao_enabled:
+						mat.ao_light_affect=.70
+						mat.ao_on_uv2=true
+					if name_=="trim":
+						mat.albedo_color=Color("#d4c1ab")
+						mat.normal_enabled=true
+						mat.normal_texture=load("res://assets/premium_trim_n.jpg")
+						mat.normal_scale=.40
+					elif name_=="canvas":
+						mat.albedo_color=Color("#d7c8b7")
+						mat.normal_enabled=true
+						mat.normal_texture=load("res://assets/premium_canvas_n.jpg")
+						mat.normal_scale=.55
 	return root
 
 func building(id:String,p:Vector3,angle:float,scale_:float,title:String,show_sign:=true,with_collision:=true) -> void:
@@ -254,6 +277,55 @@ func tavern_window(p:Vector3,angle:float) -> void:
 	timber(base,Vector3(0,0,.11),Vector3(.04,.96,.07),DARK_WOOD)
 	timber(base,Vector3(0,-.66,.13),Vector3(1.07,.11,.24),TRIM)
 
+func street_art(key:String) -> StandardMaterial3D:
+	if not frontier_mats.has(key):
+		var m:=StandardMaterial3D.new()
+		m.albedo_texture=load("res://assets/copper_"+key+".jpg")
+		m.roughness=.93
+		m.cull_mode=BaseMaterial3D.CULL_DISABLED
+		m.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		frontier_mats[key]=m
+	return frontier_mats[key]
+
+func street_banner(p:Vector3,angle:float) -> void:
+	var root:=Node3D.new()
+	arena.add_child(root)
+	root.position=p
+	root.rotation_degrees.y=angle
+	# A folded, hemmed hanging cloth with a shaped tail. This is actual mesh
+	# fabric in world space, not a screen overlay or a concept image.
+	var st:=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for iy in range(12):
+		for ix in range(10):
+			for id in [Vector2i(ix,iy),Vector2i(ix+1,iy+1),Vector2i(ix+1,iy),Vector2i(ix,iy),Vector2i(ix,iy+1),Vector2i(ix+1,iy+1)]:
+				var u:=float(id.x)/10.0
+				var v:=float(id.y)/12.0
+				var drape:=sin(u*TAU*1.6)*.055*v
+				var tail:=.24*(1.0-absf(u-.5)*2.0)*pow(v,5.0)
+				st.set_uv(Vector2(u,v))
+				st.add_vertex(Vector3((u-.5)*1.30,.90-v*2.00-tail,.23+drape))
+	st.generate_normals()
+	var mi:=MeshInstance3D.new()
+	mi.mesh=st.commit()
+	mi.material_override=street_art("banner")
+	root.add_child(mi)
+	timber(root,Vector3(0,1.0,.22),Vector3(1.62,.105,.10),DARK_WOOD)
+	for x in [-.58,.58]:
+		timber(root,Vector3(x,1.0,.04),Vector3(.10,.10,.46),METAL)
+	# No collider is needed: the sign hangs from an existing upper wall.
+
+func street_poster(p:Vector3,angle:float) -> void:
+	var quad:=QuadMesh.new()
+	quad.size=Vector2(.59,.76)
+	var mi:=MeshInstance3D.new()
+	mi.mesh=quad
+	mi.material_override=street_art("poster")
+	mi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	arena.add_child(mi)
+	mi.position=p
+	mi.rotation_degrees.y=angle
+
 func tavern() -> void:
 	# The older test ray enters at x=-7.85,z=-1.60. Two unobstructed doors
 	# front AND back provide an actual traversable west↔center route.
@@ -263,7 +335,7 @@ func tavern() -> void:
 	# Segments around 1.36 m openings centred on ±1.6.
 	for x in [x0,x1]:
 		for row in [[-2.95,1.4],[0.0,1.56],[2.95,1.4]]:
-			wall(Vector3(x,1.35,float(row[0])),Vector3(.30,2.7,float(row[1])),TEAL,Vector3.ZERO,"blue")
+			wall(Vector3(x,1.35,float(row[0])),Vector3(.30,2.7,float(row[1])),Color("#e6d8ca"),Vector3.ZERO,"brick")
 		wall(Vector3(x,4.12,0),Vector3(.32,2.82,7.3),TEAL,Vector3.ZERO,"blue")
 		for z in [-1.6,1.6]:
 			for q in [-.80,.80]:
@@ -271,11 +343,21 @@ func tavern() -> void:
 			timber(arena,Vector3(x,2.77,z),Vector3(.42,.18,1.70),TRIM)
 			lantern(Vector3(x+(.31 if x==x0 else -.31),2.72,z+.85),90)
 	for z in [-zhalf,zhalf]:
-		wall(Vector3((x0+x1)*.5,2.75,z),Vector3(6.0,5.5,.28),PLASTER,Vector3.ZERO,"wall")
+		wall(Vector3((x0+x1)*.5,2.75,z),Vector3(6.0,5.5,.28),Color("#eee1d4"),Vector3.ZERO,"brick")
 		for x in [x1+.25,x1+2.0,x0-.25]:
 			timber(arena,Vector3(x,2.75,z+signf(z)*.19),Vector3(.18,5.5,.17),DARK_WOOD)
 		for y in [.25,2.9,5.3]:
 			timber(arena,Vector3((x0+x1)*.5,y,z+signf(z)*.19),Vector3(6.1,.16,.17),TRIM)
+	# Stone sill and masonry base re-use the actual wall geometry and
+	# leave both navigation openings unobstructed.
+	for x in [x0,x1]:
+		for z in [-2.95,0.0,2.95]:
+			timber(arena,Vector3(x,.13,z),Vector3(.38,.22,1.30),Color("#8b8073"),Vector3.ZERO,"wall")
+	for z in [-zhalf,zhalf]:
+		timber(arena,Vector3((x0+x1)*.5,.13,z),Vector3(6.1,.22,.35),Color("#8b8073"),Vector3.ZERO,"wall")
+	street_banner(Vector3(x0+.32,3.98,2.93),90)
+	street_poster(Vector3(x0+.174,1.40,-2.95),90)
+	street_poster(Vector3(x0+.174,1.40,.0),90)
 	# Upper windows in deeply shadowed frames, decorative trim and wide fascia.
 	for z in [-2.55,-.83,.83,2.55]:
 		tavern_window(Vector3(x0+.18,4.15,z),90)
@@ -387,6 +469,41 @@ func add_premium_grass() -> void:
 	m.cull_mode=BaseMaterial3D.CULL_DISABLED
 	m.roughness=1
 	mi.material_override=m
+	mi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.set_meta("frontier_independent",true)
+	arena.add_child(mi)
+
+# Clustered, tapered grass blades beside existing cover and walls. A single
+# vertex-colour mesh grounds the environment; no physics or alpha textures.
+func add_street_scrub() -> void:
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=417
+	var st:=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var positions:Array[Vector3]=[Vector3(-6.3,0,2.1),Vector3(-4.5,0,2.8),Vector3(4.0,0,3.8),Vector3(6.7,0,4.9),Vector3(-7.3,0,-3.6),Vector3(-7.2,0,3.6),Vector3(5.2,0,-5.7),Vector3(-6.2,0,-5.2),Vector3(8.7,0,-2.8),Vector3(12.0,0,-10.0)]
+	for p in positions:
+		for tuft in range(10):
+			var base:=p+Vector3(rng.randf_range(-.5,.5),.01,rng.randf_range(-.36,.36))
+			for j in range(10):
+				var a:=rng.randf_range(0,TAU)
+				var h:=rng.randf_range(.13,.33)
+				var dir:=Vector3(cos(a),0,sin(a))
+				var side:=Vector3(-dir.z,0,dir.x)*rng.randf_range(.014,.028)
+				var mid:=base+Vector3.UP*h*.58+dir*h*.16
+				var tip:=base+Vector3.UP*h+dir*h*.48
+				var points:=[base-side,base+side,mid+side*.52,mid-side*.52,tip]
+				var col:=Color("#7f7540").lerp(Color("#b3a36a"),rng.randf()* .75)
+				for k in [0,1,2,0,2,3,3,2,4]:
+					st.set_color(col.lightened(.15 if k==4 else 0.0))
+					st.add_vertex(points[k])
+	st.generate_normals()
+	var mi:=MeshInstance3D.new()
+	mi.mesh=st.commit()
+	var mat:=StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo=true
+	mat.cull_mode=BaseMaterial3D.CULL_DISABLED
+	mat.roughness=1
+	mi.material_override=mat
 	mi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.set_meta("frontier_independent",true)
 	arena.add_child(mi)
@@ -703,6 +820,7 @@ func setup_world() -> void:
 	piece("059",Vector3(23,0,-30),180,Vector3.ONE*1.7)
 	piece("056",Vector3(31,0,20),90)
 	add_premium_grass()
+	add_street_scrub()
 	add_contact_shadows()
 	bake_fallback_sun_shadow()
 	build_navigation()

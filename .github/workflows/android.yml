@@ -90,6 +90,21 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - name: Prepare Android system image with retry
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$(command -v sdkmanager)"
+          IMG="$ANDROID_HOME/system-images/android-34/google_apis/x86_64/system.img"
+          if [ ! -s "$IMG" ]; then
+            (yes | "$SDKMANAGER" --licenses > /dev/null) || true
+            for attempt in 1 2 3; do
+              "$SDKMANAGER" --install 'system-images;android-34;google_apis;x86_64' --channel=0 && test -s "$IMG" && break
+              echo "SDK archive preparation failed; retry $attempt"
+              sleep 10
+            done
+          fi
+          test -s "$IMG"
       - name: Android 14 startup and input smoke test
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -110,6 +125,7 @@ jobs:
             build/visual.log
             build/evidence/
           retention-days: 7
+          overwrite: true
       - name: Upload verified APK
         if: success()
         uses: actions/upload-artifact@v4
@@ -117,3 +133,4 @@ jobs:
           name: arena-fps-android-verified
           path: build/arena-fps-debug.apk
           retention-days: 7
+          overwrite: true

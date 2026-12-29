@@ -60,7 +60,7 @@ func render_menu() -> void:
 		card(Rect2(s.x-310,24,280,56),BG)
 		label_at("ОПЕРАТИВНИК  /  07",Vector2(s.x-285,59),19)
 		label_at(arena.WEAPON_NAMES[arena.selected_weapon],Vector2(s.x*.57,s.y-48),24)
-		label_at("OFFLINE BUILD  /  v0.7.1",Vector2(56,s.y-28),15,DIM)
+		label_at("OFFLINE BUILD  /  v0.7.2",Vector2(56,s.y-28),15,DIM)
 	elif arena.menu_page=="arsenal":
 		draw_rect(Rect2(0,0,s.x*.52,s.y),Color(.02,.055,.075,.96))
 		label_at("ОРУЖЕЙНАЯ",Vector2(40,70),38)

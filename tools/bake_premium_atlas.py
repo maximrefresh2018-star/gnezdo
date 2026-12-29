@@ -25,7 +25,13 @@ for mat in obj.data.materials:
             nt.links.new(uv.outputs['UV'],n.inputs['Vector'])
     for link in list(bs.inputs['Metallic'].links):nt.links.remove(link)
     bs.inputs['Metallic'].default_value=0
-# Bake on original topology first: atlas UVs and colors survive prop decimation.
+# Simplify the decorative distance prop before generating atlas islands.
+# This keeps the final mesh UVs intact and avoids dark mip borders from
+# tiny deleted bevel faces; architecture remains unmodified.
+if ratio<1:
+    d=obj.modifiers.new('Decorative distance LOD','DECIMATE');d.ratio=ratio
+    bpy.ops.object.modifier_apply(modifier=d.name)
+    mesh=obj.data
 mesh.uv_layers.new(name='Atlas');mesh.uv_layers.active_index=len(mesh.uv_layers)-1
 bpy.ops.object.mode_set(mode='EDIT');bpy.ops.mesh.select_all(action='SELECT')
 bpy.ops.uv.smart_project(angle_limit=math.radians(72),island_margin=.004,area_weight=.18)
@@ -64,9 +70,11 @@ for p in obj.data.polygons:p.material_index=0
 for uv in list(mesh.uv_layers):
     if uv.name!='Atlas':mesh.uv_layers.remove(uv)
 mesh.uv_layers.active_index=0
-if ratio<1:
-    d=obj.modifiers.new('Decorative distance LOD','DECIMATE');d.ratio=ratio
-    bpy.ops.object.modifier_apply(modifier=d.name)
 d=obj.modifiers.new('Triangulate','TRIANGULATE');bpy.ops.object.modifier_apply(modifier=d.name)
 print('ATLAS_FINAL',src,len(obj.data.polygons),flush=True)
 bpy.ops.export_scene.gltf(filepath=str(Path(out).resolve()),export_format='GLB',use_selection=True,export_image_format='JPEG')
+
+# Godot supports two UV channels: retain base UV0 and the generated AO UV1 (or atlas UV0).
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from fix_baked_uv_sets import remap
+remap(out,False)

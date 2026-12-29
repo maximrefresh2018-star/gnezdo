@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 engine="${GODOT:-godot}"
+python3 tests/check_visual_assets.py
 "$engine" --headless --editor --quit --path .
 for case in self-test sim-test; do
   "$engine" --headless --path . --fixed-fps 60 -- "--$case" | tee "tests/$case.log"
