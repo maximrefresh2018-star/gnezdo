@@ -5,8 +5,8 @@ const ORANGE := Color("#f78642")
 const PALE := Color("#e8f3ee")
 const NAVY := Color("#203442")
 const METAL := Color("#52636a")
-const SPOTS_A := [Vector3(-4,0.12,24), Vector3(-1.35,0.12,26), Vector3(1.35,0.12,26), Vector3(4,0.12,24)]
-const SPOTS_B := [Vector3(-4,0.12,-24), Vector3(-1.35,0.12,-26), Vector3(1.35,0.12,-26), Vector3(4,0.12,-24)]
+const SPOTS_A := [Vector3(-4,0.12,18), Vector3(-1.35,0.12,20), Vector3(1.35,0.12,20), Vector3(4,0.12,18)]
+const SPOTS_B := [Vector3(-4,0.12,-18), Vector3(-1.35,0.12,-20), Vector3(1.35,0.12,-20), Vector3(4,0.12,-18)]
 const MAGAZINES := [27,6,5,40]
 const RESERVES := [95,30,20,120]
 const CADENCE := [.18,.7,1.05,.11]
@@ -78,7 +78,12 @@ var covers: Array[Vector3] = []
 var sprinting := false
 var movement_phase := 0.0
 var weapon_change := 0.0
-var fps := 60.0
+var fps := -1.0
+var profile_start_usec := 0
+var profile_frames := 0
+var shadow_tier := 0
+var sun_light: DirectionalLight3D
+var very_low_fps_time := 0.0
 var perf_elapsed := 0.0
 var low_fps_time := 0.0
 var high_fps_time := 0.0
@@ -247,18 +252,19 @@ func create_world() -> void:
 	sky.sky_material = skymat
 	e.sky = sky
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color("#d3d9d6")
+	e.ambient_light_color = Color("#d4d8df")
 	e.ambient_light_energy = 0.48
 	e.fog_enabled = true
-	e.fog_density = 0.006
+	e.fog_density = 0.0035
 	e.fog_light_color = Color("#d6c6b5")
 	e.fog_sky_affect = 0.0
 	world.environment = e
 	add_child(world)
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-43,-40,0)
+	sun_light=sun
+	sun.rotation_degrees = Vector3(-39,-53,0)
 	sun.light_energy = .94
-	sun.light_color = Color("#fff1d2")
+	sun.light_color = Color("#ffe4c7")
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 28.0
 	sun.shadow_bias = .17
@@ -386,6 +392,7 @@ func make_fighter(a: CharacterBody3D, team: int) -> void:
 	a.add_child(model)
 	var team_color := Color("#4b8dd5") if team == 0 else Color("#dc543d")
 	var variant:int=actors.size()%2
+	a.set_meta("rig_variant",variant)
 	var asset:=load("res://assets/ranger_f.glb" if variant==0 else "res://assets/ranger_m.glb") as PackedScene
 	var figure:Node3D=asset.instantiate()
 	model.add_child(figure)
@@ -415,6 +422,23 @@ func make_fighter(a: CharacterBody3D, team: int) -> void:
 	emitter.rotation.y = PI
 	emitter.position = Vector3(.11,1.24,-.36)
 	emitter.scale = Vector3(.70,.70,.70)
+	# A cheap grounded contact patch is used if adaptive rendering drops
+	# animated shadow casters; the character still has visible floor contact.
+	var contact_mesh:=PlaneMesh.new()
+	contact_mesh.size=Vector2(1.05,1.05)
+	var contact:=MeshInstance3D.new()
+	contact.name="GroundContact"
+	contact.mesh=contact_mesh
+	var cm:=StandardMaterial3D.new()
+	cm.albedo_texture=load("res://assets/frontier_contact.png")
+	cm.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	cm.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	cm.depth_draw_mode=BaseMaterial3D.DEPTH_DRAW_DISABLED
+	contact.material_override=cm
+	contact.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	model.add_child(contact)
+	contact.position.y=.018
+	contact.hide()
 	var tag := Label3D.new()
 	tag.name="TeamTag"
 	a.set_meta("callsign",["ТЕРРА","ВЕКТОР","БЛИК","РАДА","КОБАЛЬТ","ПУЛЬС","ИСКРА","ФОРТ"][actors.size()-1])
@@ -458,6 +482,23 @@ func apply_graphics() -> void:
 		get_viewport().scaling_3d_scale=render_scale
 	low_fps_time=0
 	high_fps_time=0
+	very_low_fps_time=0
+	set_shadow_tier(0)
+
+func set_shadow_tier(tier: int) -> void:
+	shadow_tier=clampi(tier,0,2)
+	if not is_instance_valid(sun_light): return
+	sun_light.directional_shadow_max_distance=[28.0,20.0,13.0][shadow_tier]
+	for a in actors:
+		if a==player: continue
+		var fig:=a.get_node_or_null("Fighter") as Node3D
+		if fig==null: continue
+		for child in fig.find_children("*","MeshInstance3D",true,false):
+			var mi:=child as MeshInstance3D
+			if mi.name=="GroundContact": continue
+			mi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow_tier==0 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var contact:=fig.get_node_or_null("GroundContact") as MeshInstance3D
+		if contact: contact.visible=shadow_tier>0
 
 func tint_emitter(model: Node3D, skin: int) -> int:
 	var painted := 0
@@ -473,8 +514,9 @@ func tint_emitter(model: Node3D, skin: int) -> int:
 				continue
 			var colored:=original.duplicate() as StandardMaterial3D
 			# Retain the original geometry, roughness and normal map, replace only fictional paint.
-			colored.albedo_texture=null
-			colored.albedo_color=SKIN_TINTS[skin]
+			colored.albedo_texture=load("res://assets/emitter_skin_%d.jpg"%skin)
+			colored.albedo_color=Color.WHITE
+			colored.roughness=.49
 			mi.set_surface_override_material(i,colored)
 	return painted
 
@@ -561,7 +603,7 @@ func new_emitter(slot: int) -> Node3D:
 func make_weapon() -> void:
 	gun = Node3D.new()
 	camera.add_child(gun)
-	gun.position = Vector3(0.42,-0.34,-0.56)
+	gun.position = Vector3(0.32,-0.31,-0.64)
 	for slot in range(MAGAZINES.size()):
 		var emitter := new_emitter(slot)
 		gun.add_child(emitter)
@@ -584,6 +626,8 @@ func make_weapon() -> void:
 	fm.emission_enabled = true
 	fm.emission = Color("#ffe4a0")
 	flash.visible = false
+	for child in gun.find_children("*","MeshInstance3D",true,false):
+		(child as MeshInstance3D).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func make_lobby_display() -> void:
 	# The showcase uses the actual saloon interior, then begin_round restores the spawn.
@@ -591,8 +635,8 @@ func make_lobby_display() -> void:
 	player.rotation.y=0.0
 	lobby_figure = Node3D.new()
 	camera.add_child(lobby_figure)
-	lobby_figure.position = Vector3(1.08,-1.33,-2.16)
-	lobby_figure.rotation.y = -0.15
+	lobby_figure.position = Vector3(1.00,-1.30,-1.92)
+	lobby_figure.rotation.y = -0.35
 	var base := CylinderMesh.new()
 	base.top_radius = .44
 	base.bottom_radius = .53
@@ -644,6 +688,9 @@ func begin_round() -> void:
 	med_time=0
 	med_cooldown=0
 	active = true
+	fps=-1
+	profile_start_usec=0
+	profile_frames=0
 	paused = false
 	menu_page = "main"
 	menu_dirty = true
@@ -928,15 +975,28 @@ func bot_tick(a: CharacterBody3D,delta: float) -> void:
 		var clip := "Ready" if speed<.10 else ("Walk" if speed<1.9 else "Stride")
 		if animator.current_animation != clip: animator.play(clip,.10)
 		var nominal := 1.4 if clip=="Walk" else 2.8
-		animator.speed_scale=1.0 if clip=="Ready" else clampf(speed/nominal,.1,1.7)
+		animator.speed_scale=1.0 if clip=="Ready" else clampf(speed/(nominal*(1.055 if int(a.get_meta("rig_variant",1))==0 else 1.0)),.1,1.7)
 
-func _process(delta: float) -> void:
-	if not active or paused or DisplayServer.get_name()=="headless": return
-	perf_elapsed+=delta
+func _process(_delta: float) -> void:
+	if not active or paused or DisplayServer.get_name()=="headless":
+		profile_start_usec=0
+		profile_frames=0
+		return
+	var now:=Time.get_ticks_usec()
+	if profile_start_usec==0:
+		profile_start_usec=now
+		profile_frames=0
+		return
+	profile_frames+=1
+	perf_elapsed=float(now-profile_start_usec)/1000000.0
 	if perf_elapsed<1.0: return
-	fps=Engine.get_frames_per_second()
+	fps=roundf(float(profile_frames)/perf_elapsed)
 	if OS.has_feature("mobile") and graphics_mode!=2:
 		low_fps_time=low_fps_time+perf_elapsed if fps<55.0 else 0.0
+		very_low_fps_time=very_low_fps_time+perf_elapsed if fps<43.0 else 0.0
+		if very_low_fps_time>=4.0 and shadow_tier<2:
+			set_shadow_tier(shadow_tier+1)
+			very_low_fps_time=0.0
 		high_fps_time=high_fps_time+perf_elapsed if fps>=59.0 else 0.0
 		if low_fps_time>=2.0:
 			render_scale=maxf(.55 if graphics_mode==0 else .7,render_scale-.05)
@@ -946,7 +1006,9 @@ func _process(delta: float) -> void:
 			render_scale=minf(.9 if graphics_mode==0 else 1.0,render_scale+.025)
 			high_fps_time=0.0
 			get_viewport().scaling_3d_scale=render_scale
-	print("ARENA_PROFILE fps=",fps," scale=",render_scale)
+	print("ARENA_PROFILE fps=",fps," scale=",render_scale," shadows=",shadow_tier," calls=",int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))," tris=",int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))," physics_ms=",snappedf(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)*1000.0,.01))
+	profile_start_usec=now
+	profile_frames=0
 	perf_elapsed=0.0
 
 func _physics_process(delta: float) -> void:
@@ -959,7 +1021,7 @@ func _physics_process(delta: float) -> void:
 		med_time=maxf(0,med_time-delta)
 		player.set_meta("health",minf(100,float(player.get_meta("health"))+25*delta))
 	camera.fov=lerpf(camera.fov,(32.0 if weapon_slot==2 else 50.0) if aim_down else (73.0 if sprinting else 68.0),minf(delta*12,1))
-	gun.position.x=lerpf(gun.position.x,.02 if aim_down else .41,minf(delta*12,1))
+	gun.position.x=lerpf(gun.position.x,.02 if aim_down else .32,minf(delta*12,1))
 	remaining -= delta
 	if remaining <= 0:
 		remaining = 0
@@ -969,12 +1031,12 @@ func _physics_process(delta: float) -> void:
 	fire_flash = maxf(0, fire_flash-delta)
 	fire_left = maxf(0, fire_left-delta)
 	flash.visible = fire_flash>0
-	gun.position.z = lerpf(gun.position.z,-0.50 if fire_flash>0 else -0.56,delta*20)
+	gun.position.z = lerpf(gun.position.z,-0.58 if fire_flash>0 else -0.64,delta*20)
 	var speed:float=player.get_real_velocity().slide(Vector3.UP).length()
 	movement_phase+=delta*speed*2.85
 	var bob:float=sin(movement_phase)*.013*minf(speed/5.0,1.0)
 	weapon_change=maxf(0,weapon_change-delta)
-	gun.position.y=lerpf(gun.position.y,(-.31 if aim_down else (-.52 if sprinting else -.34))+bob-weapon_change*.55,delta*12)
+	gun.position.y=lerpf(gun.position.y,(-.29 if aim_down else (-.50 if sprinting else -.31))+bob-weapon_change*.55,delta*12)
 	gun.rotation.x=lerpf(gun.rotation.x,-.20 if sprinting else 0.0,delta*12)
 	camera.position.y=lerpf(camera.position.y,1.60+bob*.33,delta*12)
 	if reload_left > 0:
@@ -1111,6 +1173,15 @@ func run_self_test() -> void:
 	ok = check(actors.size()==8,"eight actors and team composition") and ok
 	ok = check(art.modules.size()>=30,"frontier kit and walkable layout imported") and ok
 	ok = check(navigation.get_point_count()>60 and covers.size()>12,"three-lane navigation and cover") and ok
+	var connected:=true
+	var center_id:=navigation.get_closest_point(HILL_POS)
+	for a in actors:
+		var start_id:=navigation.get_closest_point(a.get_meta("home"))
+		if navigation.get_point_path(start_id,center_id).is_empty(): connected=false
+	ok = check(connected,"all eight spawns connected to central objective") and ok
+	set_shadow_tier(2)
+	ok = check(shadow_tier==2 and (actors[1].get_node("Fighter/GroundContact") as MeshInstance3D).visible,"adaptive contact shadow fallback") and ok
+	set_shadow_tier(0)
 	var rig := actors[1].get_node("Fighter") as Node3D
 	var rig_anim := rig.get_meta("animator",null) as AnimationPlayer
 	ok = check(rig_anim != null and rig_anim.has_animation("Ready") and rig_anim.has_animation("Stride") and rig_anim.has_animation("Walk"),"rigged character and three grounded animation clips") and ok

@@ -131,6 +131,7 @@ func use_baked(id:String,p:Vector3,angle:float,scale_:float) -> Node3D:
 				mat.roughness=.93
 				mat.metallic_specular=.12
 			if id=="rock": mat.albedo_color=Color("#b09a80")
+			if id=="wagon": mat.albedo_color=Color("#c1ab90")
 	return root
 
 func building(id:String,p:Vector3,angle:float,scale_:float,title:String,show_sign:=true,with_collision:=true) -> void:
@@ -145,6 +146,9 @@ func building(id:String,p:Vector3,angle:float,scale_:float,title:String,show_sig
 			collision(p+basis*Vector3(width*q*scale_,1.4*scale_,4.12*scale_),Vector3(.34*scale_,2.8*scale_,.34*scale_),Vector3(0,angle,0))
 	# Keep porch/architecture in shadow without high sample SSAO.
 	shadow_at(p+basis*Vector3(0,.026,2.1*scale_),width*scale_+1.6,8.0*scale_,angle)
+	if id=="saloon":
+		saloon_details(p,angle,scale_)
+		return
 	if show_sign:
 		var y:=7.0 if id=="saloon" else (7.4 if id=="hotel" else 5.15)
 		var center:=p+basis*Vector3(0,y*scale_,2.83*scale_)
@@ -158,6 +162,83 @@ func building(id:String,p:Vector3,angle:float,scale_:float,title:String,show_sig
 		arena.make_sign(sign,Vector3(0,0,.105),title,CREAM,78)
 		for k in [-2.4,2.4]:
 			lantern(p+basis*Vector3(float(k)*scale_,2.75*scale_,2.96*scale_),angle)
+
+func saloon_details(p:Vector3,angle:float,scale_:float) -> void:
+	# Hand-authored hero frontage: painted sign, cloth swags, window warmth,
+	# and weathered wooden framing. These are cosmetic, not route blockers.
+	var root:=Node3D.new()
+	arena.add_child(root)
+	root.position=p
+	root.rotation_degrees.y=angle
+	root.scale=Vector3.ONE*scale_
+	var sign_mesh:=QuadMesh.new()
+	sign_mesh.size=Vector2(7.0,1.58)
+	var sign:MeshInstance3D=arena.mesh(root,sign_mesh,Vector3(0,7.08,2.93),CREAM)
+	var sign_mat:=StandardMaterial3D.new()
+	sign_mat.albedo_texture=load("res://assets/hero_saloon_sign.jpg")
+	sign_mat.roughness=.91
+	sign_mat.metallic_specular=.18
+	sign.material_override=sign_mat
+	timber(root,Vector3(0,7.95,2.97),Vector3(7.12,.13,.16),WOOD)
+	timber(root,Vector3(0,6.21,2.97),Vector3(7.12,.13,.16),WOOD)
+	for x in [-3.45,3.45]:
+		timber(root,Vector3(x,7.08,2.98),Vector3(.13,1.72,.15),TRIM)
+	# Four warm, inset upper window panes with mullions. A muted emissive
+	# contribution reads as lamplight without expensive realtime light volumes.
+	if not frontier_mats.has("hero_glass"):
+		var glow:=StandardMaterial3D.new()
+		glow.albedo_color=Color("#74472b")
+		glow.emission_enabled=true
+		glow.emission=Color("#df963f")
+		glow.emission_energy_multiplier=.24
+		glow.roughness=.95
+		frontier_mats["hero_glass"]=glow
+	for x in [-3.45,-1.15,1.15,3.45]:
+		var pane:MeshInstance3D=arena.box(root,Vector3(x,4.69,2.79),Vector3(.61,.96,.035),Color("#c28b48"))
+		pane.material_override=frontier_mats["hero_glass"]
+		timber(root,Vector3(x,4.69,2.82),Vector3(.055,.98,.05),DARK_WOOD)
+		timber(root,Vector3(x,4.69,2.82),Vector3(.63,.055,.05),DARK_WOOD)
+	# Layered cloth swags on the balcony railing, joined into a single mesh.
+	var st:=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for center in [-2.7,0.0,2.7]:
+		for step in range(12):
+			var t0:=float(step)/12.0
+			var t1:=float(step+1)/12.0
+			var x0:float=center-1.14+t0*2.28
+			var x1:float=center-1.14+t1*2.28
+			var y0:=3.64-.42*sin(PI*t0)
+			var y1:=3.64-.42*sin(PI*t1)
+			var z0:=4.24+.07*sin(PI*t0)
+			var z1:=4.24+.07*sin(PI*t1)
+			for band in range(3):
+				var top:=float(band)*.13
+				var bottom:=top+.13
+				var color:=Color("#c76839") if band!=1 else Color("#e8bf82")
+				for v in [Vector3(x0,y0-top,z0),Vector3(x0,y0-bottom,z0),Vector3(x1,y1-top,z1),Vector3(x1,y1-top,z1),Vector3(x0,y0-bottom,z0),Vector3(x1,y1-bottom,z1)]:
+					st.set_color(color)
+					st.add_vertex(v)
+	st.generate_normals()
+	var cloth:=MeshInstance3D.new()
+	cloth.mesh=st.commit()
+	if not frontier_mats.has("hero_cloth"):
+		var cm:=StandardMaterial3D.new()
+		cm.vertex_color_use_as_albedo=true
+		cm.cull_mode=BaseMaterial3D.CULL_DISABLED
+		cm.roughness=.95
+		frontier_mats["hero_cloth"]=cm
+	cloth.material_override=frontier_mats["hero_cloth"]
+	root.add_child(cloth)
+	for x in [-3.75,-1.3,1.3,3.75]:
+		lantern(p+Basis(Vector3.UP,deg_to_rad(angle))*Vector3(x*scale_,2.73*scale_,4.28*scale_),angle)
+	# Doorway side placards, wall boards and two wooden planter boxes.
+	for x in [-3.1,3.1]:
+		timber(root,Vector3(x,3.95,4.12),Vector3(1.0,.28,.40),DARK_WOOD)
+		for leaf in range(6):
+			var lx:float=x-.4+float(leaf)*.16
+			arena.ball(root,Vector3(lx,4.17,4.12),Vector3(.21,.32,.26),Color("#567b42"))
+			if leaf%2==0:
+				arena.ball(root,Vector3(lx+.04,4.31,4.18),Vector3(.14,.14,.15),Color("#dca046"))
 
 func cover_anchor(p:Vector3,s:Vector3) -> void:
 	for off in [Vector3(0,0,s.z*.5+.92),Vector3(0,0,-s.z*.5-.92),Vector3(s.x*.5+.92,0,0),Vector3(-s.x*.5-.92,0,0)]:
@@ -373,14 +454,32 @@ func setup_world() -> void:
 	ground.material_override=mat
 	ground.set_meta("frontier_independent",true)
 	arena.add_child(ground)
+	var road_mesh:=PlaneMesh.new()
+	road_mesh.size=Vector2(8.9,62.0)
+	var road:=MeshInstance3D.new()
+	road.mesh=road_mesh
+	road.position.y=.008
+	road.set_meta("frontier_independent",true)
+	var road_mat:=StandardMaterial3D.new()
+	road_mat.albedo_texture=load("res://assets/plaza_bricks.jpg")
+	road_mat.albedo_color=Color("#d6b7a4")
+	road_mat.uv1_scale=Vector3(4.4,31.0,1.0)
+	road_mat.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	road_mat.roughness=.92
+	road_mat.metallic_specular=.12
+	road_mat.normal_enabled=true
+	road_mat.normal_texture=load("res://assets/plaza_bricks_n.jpg")
+	road_mat.normal_scale=.53
+	road.material_override=road_mat
+	arena.add_child(road)
 	# Shared middle square opens into flanks. Four asymmetric block corners.
-	building("saloon",Vector3(10.2,0,-12.2),-90,.76,"COPPER SALOON")
+	building("saloon",Vector3(10.8,0,-4.8),-58,.92,"COPPER SALOON")
 	building("store",Vector3(-10.1,0,-12.2),90,.72,"TRADING CO.")
 	building("hotel",Vector3(-10.1,0,12.3),90,.67,"RED ROCK HOTEL")
 	building("store",Vector3(10.1,0,12.3),-90,.72,"GENERAL GOODS")
 	tavern()
 	# East flank central workshop sits outside the lateral crossing at z≈0.
-	building("store",Vector3(12.1,0,1.3),-90,.54,"WORKSHOP")
+	building("store",Vector3(11.9,0,-15.3),-90,.65,"WORKSHOP")
 	# Outer frontage; façades feel like a town, rather than a small flat square.
 	for side in [-1,1]:
 		var angle:float=-side*90.0
@@ -403,7 +502,7 @@ func setup_world() -> void:
 		for z in [-22.0,22.0]:
 			cover_barrel(Vector3(side*7.0,0,z),1.05)
 	wagon_cover(Vector3(-5.4,0,1.3),12)
-	wagon_cover(Vector3(5.3,0,-1.4),-12)
+	wagon_cover(Vector3(5.2,0,3.8),-12)
 	# Original site details: crates, bales, warm storefront lamps, banners,
 	# street props and staggered walkways. Spawn corridors remain clear.
 	for p in [Vector3(-5.0,0,4.1),Vector3(5.1,0,-4.4),Vector3(-7.3,0,-5.7),Vector3(7.5,0,5.5)]:
@@ -423,8 +522,8 @@ func setup_world() -> void:
 	use_baked("rock",Vector3(34,0,-65),-17,3.2)
 	use_baked("rock",Vector3(-42,0,48),-40,3.2)
 	use_baked("rock",Vector3(43,0,53),22,3.0)
-	piece("058",Vector3(-18,0,-35),0,Vector3.ONE*1.6)
-	piece("059",Vector3(17,0,-36),180,Vector3.ONE*1.6)
+	piece("058",Vector3(-24,0,-29),0,Vector3.ONE*1.7)
+	piece("059",Vector3(23,0,-30),180,Vector3.ONE*1.7)
 	piece("056",Vector3(31,0,20),90)
 	add_contact_shadows()
 	build_navigation()
@@ -473,7 +572,7 @@ func build_navigation() -> void:
 			if not _segment_blocked(p,p):
 				navigation_nodes.append(p)
 	# Add actual spawn approaches and doorway centres.
-	for z in [-26.0,-24.0,24.0,26.0]:
+	for z in [-26.0,-24.0,-20.0,-18.0,18.0,20.0,24.0,26.0]:
 		for x in [-4.0,-1.35,1.35,4.0]:
 			var p:=Vector3(x,.12,z)
 			if not _segment_blocked(p,p):

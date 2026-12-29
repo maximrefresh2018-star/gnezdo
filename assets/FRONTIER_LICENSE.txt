@@ -18,3 +18,4 @@ Poly Haven Short Bricks Floor: https://polyhaven.com/a/short_bricks_floor (CC0).
 Desert Rock Arch: https://grab3d.com/models/nature/desert-rock-arch/ (CC0).
 
 Mobile baked variants frontier_{saloon,hotel,store,wagon,rock}_baked.glb: derivative optimized meshes from the corresponding credited Grab3D CC0 models; baked albedo/AO using the credited CC0 wood/wall maps and original paint adjustments. Geometry and texture metadata are retained in tools/frontier_bake.py. frontier_terrain.gdshader and frontier_contact.png: original work. No Guns of Boom assets used.
+Original hero_saloon_sign.jpg is generated from the credited CC0 Poly Haven wood texture and original lettering/ornament by tools/bake_hero_art.py; no external game art. The other emitter_skin_*.jpg textures are color derivatives of the project's original fictional emitter paint.

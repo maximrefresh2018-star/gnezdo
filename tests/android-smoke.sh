@@ -87,7 +87,7 @@ echo 'Match started on Android'
 sleep 4
 adb exec-out screencap -p > build/evidence/match-before.png
 # Advance from the much larger map's spawn toward the real central plaza.
-adb shell input swipe "$((W*11/100))" "$((H*75/100))" "$((W*11/100))" "$((H*50/100))" 4500
+adb shell input swipe "$((W*11/100))" "$((H*75/100))" "$((W*11/100))" "$((H*50/100))" 16000
 sleep 2
 adb exec-out screencap -p > build/evidence/central-approach.png
 adb shell input swipe "$((W*11/100))" "$((H*75/100))" "$((W*11/100))" "$((H*51/100))" 1500
@@ -102,6 +102,18 @@ adb exec-out screencap -p > build/evidence/match-after.png
 adb shell input swipe "$((W*11/100))" "$((H*75/100))" "$((W*11/100))" "$((H*50/100))" 1800
 sleep 3
 adb exec-out screencap -p > build/evidence/plaza.png
+# Inspect the same actual match at full render scale too, without claiming
+# the software emulator's frame rate represents physical mobile hardware.
+adb shell input tap "$((W*3/100))" "$((H*5/100))"
+sleep 4
+adb shell input tap "$((W*50/100))" "$((H*54/100))"
+sleep 4
+tap_menu 83 25 graphics_2
+adb shell input tap "$((W*15/100))" "$((H*93/100))"
+sleep 4
+tap_menu 50 42 resume
+sleep 5
+adb exec-out screencap -p > build/evidence/plaza-detail.png
 adb shell pidof "$PKG"
 adb logcat -d > build/evidence/logcat.txt
 grep -q 'ARENA_PREFS_SAVED weapon=0 skin=1' build/evidence/logcat.txt

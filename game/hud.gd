@@ -51,7 +51,7 @@ func render_menu() -> void:
 		card(Rect2(s.x-310,24,280,56),BG)
 		label_at("ОПЕРАТИВНИК  /  07",Vector2(s.x-285,59),19)
 		label_at(arena.WEAPON_NAMES[arena.selected_weapon],Vector2(s.x*.57,s.y-48),24)
-		label_at("OFFLINE BUILD  /  v0.6.1",Vector2(56,s.y-28),15,DIM)
+		label_at("OFFLINE BUILD  /  v0.6.2",Vector2(56,s.y-28),15,DIM)
 	elif arena.menu_page=="arsenal":
 		draw_rect(Rect2(0,0,s.x*.52,s.y),Color(.02,.055,.075,.96))
 		label_at("ОРУЖЕЙНАЯ",Vector2(40,70),38)
@@ -141,7 +141,7 @@ func _draw() -> void:
 		draw_line(Vector2(30,29+i*10),Vector2(56,29+i*10),LIGHT,3,true)
 	label_at("COPPER CROSSING",Vector2(82,34),17,LIGHT)
 	label_at("4×4",Vector2(82,56),13,DIM)
-	if arena.show_fps: label_at("%d FPS" % int(arena.fps),Vector2(27,82),16,BLUE if arena.fps>=55 else ORANGE)
+	if arena.show_fps: label_at("FPS —" if arena.fps<0 else "%d FPS" % int(arena.fps),Vector2(27,82),16,DIM if arena.fps<0 else (BLUE if arena.fps>=55 else ORANGE))
 	label_at(arena.WEAPON_NAMES[arena.weapon_slot],Vector2(mid.x+73,s.y-104),13,DIM)
 	if arena.objective_mode:
 		var color: Color = arena.capture_color()
