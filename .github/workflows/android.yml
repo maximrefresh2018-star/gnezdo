@@ -35,7 +35,35 @@ jobs:
         run: |
           set -euo pipefail
           test -d "${ANDROID_HOME:?Android SDK missing}"
-          sdkmanager --install "platforms;android-36" "build-tools;36.1.0"
+          # Use the known, checksum-verified Android packages directly when absent.
+          # The hosted runner's sdkmanager was not on PATH.
+          SDK="$ANDROID_HOME"
+          mkdir -p "$RUNNER_TEMP/arena-sdk" "$SDK/platforms" "$SDK/build-tools"
+          download_sdk() {
+            local archive="$1" digest="$2"
+            curl -fLSs --retry 2 "https://dl.google.com/android/repository/$archive" -o "$RUNNER_TEMP/arena-sdk/$archive"
+            echo "$digest  $RUNNER_TEMP/arena-sdk/$archive" | sha1sum -c
+          }
+          if [ ! -f "$SDK/platforms/android-36/android.jar" ]; then
+            download_sdk platform-36_r02.zip 2c1a80dd4d9f7d0e6dd336ec603d9b5c55a6f576
+            unzip -q -o "$RUNNER_TEMP/arena-sdk/platform-36_r02.zip" -d "$SDK/platforms"
+          fi
+          if [ ! -x "$SDK/build-tools/36.1.0/apksigner" ]; then
+            download_sdk build-tools_r36.1_linux.zip 936a0d6bd5ae3e2118a7567dddbc95ff67ed46e9
+            mkdir -p "$RUNNER_TEMP/arena-sdk/build"
+            unzip -q -o "$RUNNER_TEMP/arena-sdk/build-tools_r36.1_linux.zip" -d "$RUNNER_TEMP/arena-sdk/build"
+            mkdir -p "$SDK/build-tools/36.1.0"
+            cp -a "$RUNNER_TEMP/arena-sdk/build/android-16/." "$SDK/build-tools/36.1.0/"
+          fi
+          if [ ! -x "$SDK/platform-tools/adb" ]; then
+            download_sdk platform-tools_r37.0.4-linux.zip ea47cb02c83c6194957d618fe62c3d68bccd7f38
+            unzip -q -o "$RUNNER_TEMP/arena-sdk/platform-tools_r37.0.4-linux.zip" -d "$SDK"
+          fi
+          SDKMANAGER="$(find "$SDK/cmdline-tools" -type f -name sdkmanager -print 2>/dev/null | sort -V | tail -1 || true)"
+          if [ -n "$SDKMANAGER" ]; then
+            echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          fi
+          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
           mkdir -p "$HOME/.local/share/godot/keystores" build
           keytool -genkeypair -keystore "$HOME/.local/share/godot/keystores/debug.keystore" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Arena Prototype"
           CFG="$HOME/.config/godot/editor_settings-4.8.tres"
