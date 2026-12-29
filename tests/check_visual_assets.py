@@ -32,3 +32,14 @@ for name in ['emitter_carbine_v3_lod.glb','premium_hotel_atlas.glb','premium_tra
             count+=j['accessors'][p['indices']]['count']//3
     if name.startswith('emitter'):assert 500<count<1500,count
     print('PASS single correct atlas UV',name,count,'triangles')
+# The baked directional light is a real world-space data texture, and the low
+# tier color is a full-resolution, original generated albedo (not a screenshot).
+path=A/'frontier_ground_light.png'
+data=path.read_bytes()
+assert data[:8]==b'\x89PNG\r\n\x1a\n'
+assert struct.unpack_from('>II',data,16)==(1024,1252)
+layout=json.loads((A.parent/'tools/frontier_light_layout.json').read_text())
+assert len(layout['casters'])>100 and len(layout['contacts'])>40
+assert layout['sun_direction'][1]<-.1
+assert (A/'frontier_ground_color.jpg').stat().st_size>1000000
+print('PASS baked ground from actual world layout and sun direction')

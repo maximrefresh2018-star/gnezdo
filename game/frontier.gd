@@ -7,6 +7,8 @@ var modules := {}
 var frontier_mats := {}
 var baked_scenes := {}
 var nav_blocks: Array[Dictionary] = []
+var light_casters:Array[Dictionary]=[]
+var ground_material:ShaderMaterial
 var navigation_nodes: Array[Vector3] = []
 var navigation_edges: Array[Vector2i] = []
 var cover_candidates: Array[Vector3] = []
@@ -74,6 +76,9 @@ func collision(p:Vector3,s:Vector3,rotation:Vector3=Vector3.ZERO,graph_block:=tr
 	n.rotation_degrees=rotation
 	n.collision_layer=1
 	n.collision_mask=0
+	# Static visual-light layout is derived from the exact game collision geometry,
+	# including balconies and roofs, even when not a ground navigation obstacle.
+	light_casters.append({"center":p,"size":s,"yaw":rotation.y})
 	var c:=CollisionShape3D.new()
 	var shape:=BoxShape3D.new()
 	shape.size=s
@@ -645,11 +650,11 @@ func mesa(p:Vector3,w:float,d:float,h:float,seed_:int) -> void:
 	var rings:Array[PackedVector3Array]=[]
 	var steps:=48
 	var heights:Array[float]=[0.0,.13,.24,.31,.43,.50,.53,.69,.76,.80,.88,.94,1.0]
-	var widths:Array[float]=[1.16,1.0,.86,.81,.76,.74,.69,.66,.57,.53,.48,.42,.33]
+	var widths:Array[float]=[1.16,1.0,.88,.84,.80,.79,.74,.72,.69,.65,.63,.61,.56]
 	var uneven:Array[float]=[]
 	for i in range(steps):
 		var a:=TAU*float(i)/steps
-		uneven.append(.10*sin(3*a+seed_)+.06*cos(7*a+.45)+.03*sin(17*a+1.5))
+		uneven.append(.15*sin(3*a+seed_)+.085*cos(7*a+.45)+.045*sin(17*a+1.5))
 	for j in range(heights.size()):
 		var ring:=PackedVector3Array()
 		for i in range(steps):
@@ -660,7 +665,7 @@ func mesa(p:Vector3,w:float,d:float,h:float,seed_:int) -> void:
 		rings.append(ring)
 	var st:=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var tex_colors:Array[Color]=[Color("#ac8069"),Color("#bc9075"),Color("#9c755f"),Color("#bd9277"),Color("#a77c67"),Color("#9c7160"),Color("#bd9176"),Color("#b48771"),Color("#9e7664"),Color("#bd927b"),Color("#a97c69"),Color("#c79b80")]
+	var tex_colors:Array[Color]=[Color("#9b6e55"),Color("#b08465"),Color("#865d48"),Color("#b18465"),Color("#a06c53"),Color("#885b47"),Color("#b18166"),Color("#a47759"),Color("#895f4c"),Color("#b08364"),Color("#9b6c55"),Color("#bc987c")]
 	for j in range(rings.size()-1):
 		for i in range(steps):
 			var k:=(i+1)%steps
@@ -681,7 +686,7 @@ func mesa(p:Vector3,w:float,d:float,h:float,seed_:int) -> void:
 	if not frontier_mats.has("mesa"):
 		var mat:=StandardMaterial3D.new()
 		mat.vertex_color_use_as_albedo=true
-		mat.albedo_texture=load("res://assets/frontier_wall.jpg")
+		mat.albedo_texture=load("res://assets/sandstone_strata.jpg") if ResourceLoader.exists("res://assets/sandstone_strata.jpg") else load("res://assets/frontier_wall.jpg")
 		mat.roughness=1.0
 		mat.cull_mode=BaseMaterial3D.CULL_DISABLED
 		frontier_mats["mesa"]=mat
@@ -841,7 +846,31 @@ func bake_fallback_sun_shadow() -> void:
 	fallback_sun_shadow.hide()
 
 func set_fallback_shadows(enabled:bool) -> void:
-	if is_instance_valid(fallback_sun_shadow): fallback_sun_shadow.visible=enabled
+	var baked:=ground_material!=null and ResourceLoader.exists("res://assets/frontier_ground_light.png")
+	if ground_material!=null:ground_material.set_shader_parameter("static_shadow_strength",1.0 if enabled and baked else 0.0)
+	# Old projected mesh remains a genuine fallback only if the baked texture
+	# does not exist. The fast tier samples the soft world-space shadow instead.
+	if is_instance_valid(fallback_sun_shadow):fallback_sun_shadow.visible=enabled and not baked
+
+func set_render_tier(tier:int) -> void:
+	if ground_material!=null:ground_material.set_shader_parameter("baked_ground_mode",tier>=2 and ResourceLoader.exists("res://assets/frontier_ground_color.jpg"))
+	set_fallback_shadows(tier==3)
+
+func export_light_layout(sun_direction:Vector3) -> void:
+	var boxes:Array=[]
+	for b in light_casters:
+		var p:Vector3=b.center
+		var sz:Vector3=b.size
+		boxes.append({"center":[p.x,p.y,p.z],"size":[sz.x,sz.y,sz.z],"yaw":b.yaw})
+	var contacts:Array=[]
+	for b in contact_shadow_points:
+		var p:Vector3=b.p
+		contacts.append({"center":[p.x,p.y,p.z],"width":b.w,"depth":b.d,"yaw":b.a})
+	var data={"world_bounds":[-27.0,-33.0,27.0,33.0],"sun_direction":[sun_direction.x,sun_direction.y,sun_direction.z],"casters":boxes,"contacts":contacts}
+	var file:=FileAccess.open("res://tools/frontier_light_layout.json",FileAccess.WRITE)
+	if file:
+		file.store_string(JSON.stringify(data))
+		print("ARENA_LIGHT_LAYOUT ",boxes.size()," casters / ",contacts.size()," contacts")
 
 func setup_world() -> void:
 	prepare()
@@ -853,11 +882,17 @@ func setup_world() -> void:
 	var ground:=MeshInstance3D.new()
 	ground.mesh=plane
 	var mat:=ShaderMaterial.new()
+	ground_material=mat
 	mat.shader=load("res://assets/premium_terrain.gdshader")
 	mat.set_shader_parameter("bricks",load("res://assets/plaza_bricks.jpg"))
 	mat.set_shader_parameter("brick_normal",load("res://assets/plaza_bricks_n.jpg"))
 	mat.set_shader_parameter("sand",load("res://assets/premium_sand.jpg"))
 	mat.set_shader_parameter("sand_normal",load("res://assets/frontier_sand_n.jpg"))
+	if ResourceLoader.exists("res://assets/frontier_ground_light.png"):
+		mat.set_shader_parameter("light_map",load("res://assets/frontier_ground_light.png"))
+		mat.set_shader_parameter("has_light_map",true)
+	if ResourceLoader.exists("res://assets/frontier_ground_color.jpg"):
+		mat.set_shader_parameter("baked_color",load("res://assets/frontier_ground_color.jpg"))
 	ground.material_override=mat
 	ground.set_meta("frontier_independent",true)
 	arena.add_child(ground)
@@ -890,8 +925,8 @@ func setup_world() -> void:
 			cargo_crate(Vector3(side*19.3,0,z),Vector3(1.1,1.25,1.40),0)
 		for z in [-22.0,22.0]:
 			cover_barrel(Vector3(side*7.0,0,z),1.05)
-	wagon_cover(Vector3(-5.4,0,1.3),12)
-	wagon_cover(Vector3(5.2,0,3.8),-12)
+	wagon_cover(Vector3(-4.55,0,1.0),12)
+	wagon_cover(Vector3(9.8,0,5.7),-12)
 	# Railway-side cover adds a distinct landmark to both outer lanes.
 	rail_spur(Vector3(19.9,0,-13.0),13.5)
 	rail_spur(Vector3(-19.9,0,13.0),13.5)
@@ -927,7 +962,7 @@ func setup_world() -> void:
 	piece("056",Vector3(31,0,20),90)
 	add_premium_grass()
 	add_street_scrub()
-	add_contact_shadows()
+	if not ResourceLoader.exists("res://assets/frontier_ground_light.png"): add_contact_shadows()
 	bake_fallback_sun_shadow()
 	build_navigation()
 	library.free()

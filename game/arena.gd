@@ -153,6 +153,10 @@ func _ready() -> void:
 	art = preload("res://game/frontier.gd").new(self)
 	self_test = "--self-test" in OS.get_cmdline_user_args()
 	create_world()
+	if "--dump-light-layout" in OS.get_cmdline_user_args():
+		art.export_light_layout(-sun_light.global_basis.z)
+		get_tree().quit()
+		return
 	art.batch_static_geometry()
 	setup_navigation()
 	make_objective()
@@ -318,8 +322,8 @@ func create_world() -> void:
 	e.ambient_light_color = Color("#c4d2e7")
 	e.ambient_light_energy = 0.38
 	e.fog_enabled = true
-	e.fog_density = 0.0065
-	e.fog_light_color = Color("#c6b7ad")
+	e.fog_density = 0.0045
+	e.fog_light_color = Color("#bca99d")
 	e.fog_sky_affect = 0.0
 	world.environment = e
 	add_child(world)
@@ -720,7 +724,7 @@ func set_shadow_tier(tier: int) -> void:
 	sun_light.shadow_enabled=shadow_tier<3
 	get_viewport().mesh_lod_threshold=1.0 if graphics_mode==2 else [1.3,2.0,3.0,4.0][shadow_tier]
 	get_viewport().msaa_3d=Viewport.MSAA_2X if graphics_mode==2 and RenderingServer.get_current_rendering_method()=="mobile" else Viewport.MSAA_DISABLED
-	if art.has_method("set_fallback_shadows"): art.set_fallback_shadows(shadow_tier==3)
+	if art.has_method("set_render_tier"): art.set_render_tier(shadow_tier)
 	for a in actors:
 		if a==player: continue
 		var fig:=a.get_node_or_null("Fighter") as Node3D
@@ -940,6 +944,24 @@ func leave_round() -> void:
 	refresh_preview()
 	menu_dirty=true
 
+func polish_visual_material(mat:StandardMaterial3D) -> void:
+	if mat==null:return
+	if mat.ao_enabled:
+		mat.ao_light_affect=.22
+		mat.ao_on_uv2=true
+	var name_:=mat.resource_name.to_lower()
+	var texture_path:=""
+	if "ivory weathered" in name_:texture_path="visual_ivory_n.jpg"
+	elif "copper-orange" in name_ or "burnt orange cuff" in name_:texture_path="visual_copper_n.jpg"
+	elif "graphite forged" in name_:texture_path="visual_graphite_n.jpg"
+	elif "exposed brushed" in name_:texture_path="visual_edge_n.jpg"
+	elif "textile gloves" in name_ or "tactical cotton" in name_ or "cuff webbing" in name_:texture_path="visual_weave_n.jpg"
+	if not texture_path.is_empty():
+		mat.normal_enabled=true
+		mat.normal_texture=load("res://assets/"+texture_path)
+		mat.normal_scale=.45
+		mat.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+
 func new_emitter(slot: int) -> Node3D:
 	var asset: String = "res://assets/"+WEAPON_ASSETS[slot]+".glb"
 	if not ResourceLoader.exists(asset):
@@ -949,9 +971,7 @@ func new_emitter(slot: int) -> Node3D:
 		var mi:=child as MeshInstance3D
 		for i in range(mi.mesh.get_surface_count()):
 			var mat:=mi.mesh.surface_get_material(i) as StandardMaterial3D
-			if mat and mat.ao_enabled:
-				mat.ao_light_affect=.22
-				mat.ao_on_uv2=true
+			polish_visual_material(mat)
 	return model
 
 func make_weapon() -> void:
@@ -987,9 +1007,7 @@ func make_weapon() -> void:
 		mi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		for i in range(mi.mesh.get_surface_count()):
 			var mat:=mi.mesh.surface_get_material(i) as StandardMaterial3D
-			if mat and mat.ao_enabled:
-				mat.ao_light_affect=.22
-				mat.ao_on_uv2=true
+			polish_visual_material(mat)
 
 func update_player_operative() -> void:
 	if not is_instance_valid(player_arms):return
@@ -1799,7 +1817,7 @@ func run_visual_test() -> void:
 	auto_fire=true
 	# Deterministic camera/pose alignment used to compare against concept art.
 	set_physics_process(false)
-	var positions:Array[Vector3]=[Vector3(-.2,.12,7.6),Vector3(-1.0,.12,4.7),Vector3(3.4,.12,2.4),Vector3(-5.0,.12,-.5),Vector3(.8,.12,-.4),Vector3(4.0,.12,-6),Vector3(-3.5,.12,-9),Vector3(10,.12,-8)]
+	var positions:Array[Vector3]=[Vector3(-2.2,.12,6.4),Vector3(-3.3,.12,4.5),Vector3(4.5,.12,1.4),Vector3(-5.0,.12,-.5),Vector3(.8,.12,-.4),Vector3(4.0,.12,-6),Vector3(-3.5,.12,-9),Vector3(10,.12,-8)]
 	for i in range(actors.size()):
 		reset_actor(actors[i])
 		actors[i].position=positions[i]
@@ -1812,7 +1830,7 @@ func run_visual_test() -> void:
 				animator.play("Stride" if i==1 or i==2 else "Ready")
 				animator.advance(.16+float(i%3)*.10)
 				follow_bot_hands(model)
-	yaw=-.30
+	yaw=-.40
 	pitch=.025
 	player.rotation.y=yaw
 	camera.rotation.x=pitch
@@ -1832,6 +1850,10 @@ func run_visual_test() -> void:
 	# Reposition the real in-world camera to the agreed plaza composition.
 	for i in range(4):await get_tree().process_frame
 	ok=(await save_visual_frame("staged-plaza")) and ok
+	# Actual same scene at the adaptive fallback tier (not an FPS benchmark).
+	set_shadow_tier(3)
+	ok=(await save_visual_frame("staged-low-tier-plaza")) and ok
+	set_shadow_tier(0)
 	player.rotation.y=-.55
 	player.position=Vector3(1.0,.12,5.9)
 	player.reset_physics_interpolation()
@@ -1890,7 +1912,8 @@ func run_self_test() -> void:
 	set_shadow_tier(2)
 	ok = check(shadow_tier==2 and (actors[1].get_node("Fighter/GroundContact") as MeshInstance3D).visible,"adaptive contact shadow fallback") and ok
 	set_shadow_tier(3)
-	ok = check(not sun_light.shadow_enabled and art.fallback_sun_shadow.visible,"low tier baked directional patch") and ok
+	ok = check(not sun_light.shadow_enabled and (art.ground_material.get_shader_parameter("static_shadow_strength")>0.9 or art.fallback_sun_shadow.visible),"low tier baked directional ground shading") and ok
+	ok=check(art.ground_material.get_shader_parameter("baked_ground_mode")==true and art.ground_material.get_shader_parameter("has_light_map")==true,"adaptive ground uses precomputed color and soft static shading") and ok
 	set_shadow_tier(0)
 	var rig := actors[1].get_node("Fighter") as Node3D
 	var rig_anim := rig.get_meta("animator",null) as AnimationPlayer
@@ -1904,6 +1927,14 @@ func run_self_test() -> void:
 		for si in range(mi.mesh.get_surface_count()):
 			prop_tris+=int(mi.mesh.surface_get_array_index_len(si)/3.0)
 	ok = check(prop_surfaces==1 and prop_tris>500 and prop_tris<1500,"lightweight one-material held prop") and ok
+	var normal_surfaces:=0
+	for child in weapons[0].find_children("*","MeshInstance3D",true,false):
+		var mi:=child as MeshInstance3D
+		for si in range(mi.mesh.get_surface_count()):
+			var mat:=mi.get_active_material(si) as StandardMaterial3D
+			if mat and mat.normal_enabled and mat.normal_texture!=null:normal_surfaces+=1
+	ok=check(normal_surfaces>=3,"decorative first-person material normal maps are loaded") and ok
+
 	var pose_model:=actors[1].get_node("Fighter") as Node3D
 	var pose_animator:=pose_model.get_meta("animator") as AnimationPlayer
 	pose_animator.play("Ready")
