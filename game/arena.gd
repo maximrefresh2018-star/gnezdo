@@ -118,6 +118,9 @@ var audio_volume := .8
 var audio_streams: Dictionary = {}
 var local_audio: Array[AudioStreamPlayer] = []
 var audio_cursor := 0
+var dust_mesh:MultiMeshInstance3D
+var dust_puffs:Array[Dictionary]=[]
+var dust_cursor:=0
 var step_distance := 0.0
 var shot_kick := 0.0
 var look_sway := Vector2.ZERO
@@ -170,6 +173,7 @@ func _ready() -> void:
 	make_lobby_display()
 	setup_audio()
 	setup_impacts()
+	setup_dust()
 	apply_graphics()
 	print("ARENA_SCENE_READY actors=",actors.size())
 	if DisplayServer.get_name() != "headless":
@@ -443,6 +447,7 @@ func make_actor(team: int, is_player: bool, pos: Vector3) -> CharacterBody3D:
 	a.set_meta("steer_timer",0.0)
 	a.set_meta("steer_dir",Vector3.ZERO)
 	a.set_meta("anim_accum",0.0)
+	a.set_meta("dust_distance",0.0)
 	a.set_meta("stuck_time",0.0)
 	a.set_meta("shift_until",0.0)
 	a.set_meta("shift_next",rng.randf_range(1.0,2.4))
@@ -634,6 +639,73 @@ func update_impacts(delta:float) -> void:
 		if life<=0:n.hide()
 		else:n.scale=Vector3.ONE*(.4+life/.13)
 
+func setup_dust() -> void:
+	var quad:=QuadMesh.new()
+	quad.size=Vector2.ONE
+	var mm:=MultiMesh.new()
+	mm.transform_format=MultiMesh.TRANSFORM_3D
+	mm.use_custom_data=true
+	mm.mesh=quad
+	mm.instance_count=24
+	dust_mesh=MultiMeshInstance3D.new()
+	dust_mesh.multimesh=mm
+	dust_mesh.custom_aabb=AABB(Vector3(-32,-2,-36),Vector3(64,12,72))
+	var mat:=ShaderMaterial.new()
+	mat.shader=preload("res://assets/foot_dust.gdshader")
+	dust_mesh.material_override=mat
+	dust_mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(dust_mesh)
+	for i in range(mm.instance_count):
+		dust_puffs.append({"life":0.0,"duration":.5,"pos":Vector3(0,-20,0),"drift":Vector3.ZERO})
+		mm.set_instance_custom_data(i,Color(0,0,0,0))
+		mm.set_instance_transform(i,Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*.001),Vector3(0,-20,0)))
+	dust_mesh.hide()
+
+func clear_dust() -> void:
+	if not is_instance_valid(dust_mesh):return
+	for i in range(dust_puffs.size()):
+		dust_puffs[i].life=0.0
+		dust_mesh.multimesh.set_instance_custom_data(i,Color(0,0,0,0))
+
+func step_dust(a:CharacterBody3D,real:Vector3,speed:float,delta:float) -> void:
+	if not is_instance_valid(dust_mesh) or speed<1.25 or not a.is_on_floor():return
+	var distance:=float(a.get_meta("dust_distance",0.0))+speed*delta
+	if distance<.84:
+		a.set_meta("dust_distance",distance)
+		return
+	a.set_meta("dust_distance",fmod(distance,.84))
+	if a.position.distance_squared_to(player.position)>225.0:return
+	# Positional footsteps use the original non-musical contact effect.
+	if a.has_meta("step_audio") and audio_streams.has("contact") and audio_volume>.001:
+		var snd:=a.get_meta("step_audio") as AudioStreamPlayer3D
+		if snd and not snd.playing:
+			snd.stream=audio_streams["contact"]
+			snd.volume_db=linear_to_db(maxf(.001,audio_volume*.14))
+			snd.pitch_scale=.92+.13*sin(float(a.get_instance_id()))
+			snd.play()
+	if shadow_tier>=2:return
+	var slot:=dust_cursor%dust_puffs.size()
+	dust_cursor+=1
+	var life:=.44+.10*sin(float(dust_cursor)*2.1)
+	var side:=Vector3(real.z,0,-real.x).normalized()*(.13 if dust_cursor%2==0 else -.13)
+	dust_puffs[slot]={"life":life,"duration":life,"pos":a.position+Vector3.UP*.10+side-real.normalized()*.20,"drift":Vector3.UP*.17-real.normalized()*.27}
+
+func update_dust(delta:float) -> void:
+	if not is_instance_valid(dust_mesh):return
+	var mm:=dust_mesh.multimesh
+	for i in range(dust_puffs.size()):
+		var p:Dictionary=dust_puffs[i]
+		var life:=float(p.life)
+		if life<=0.0:continue
+		life=maxf(0.0,life-delta)
+		p.life=life
+		p.pos=Vector3(p.pos)+Vector3(p.drift)*delta
+		var t:=1.0-life/float(p.duration)
+		var size:=.20+.47*t
+		mm.set_instance_transform(i,Transform3D(camera.global_basis.scaled(Vector3(size,size*.64,size)),p.pos))
+		mm.set_instance_custom_data(i,Color(.30*(1.0-t),0,0,0))
+		dust_puffs[i]=p
+
 func setup_audio() -> void:
 	for key in SFX_KEYS:
 		var file: String="res://assets/sfx/"+key+".wav"
@@ -651,6 +723,12 @@ func setup_audio() -> void:
 		spatial.unit_size=2.0
 		a.add_child(spatial)
 		a.set_meta("pulse_audio",spatial)
+		var step_audio:=AudioStreamPlayer3D.new()
+		step_audio.position.y=.12
+		step_audio.max_distance=14.0
+		step_audio.unit_size=2.0
+		a.add_child(step_audio)
+		a.set_meta("step_audio",step_audio)
 
 func sound_event(key: String, gain:=1.0, pitch_scale:=1.0) -> void:
 	if local_audio.is_empty() or audio_volume<=0.001 or not audio_streams.has(key): return
@@ -935,6 +1013,9 @@ func leave_round() -> void:
 	capture_ring.hide()
 	capture_sign.hide()
 	gun.hide()
+	if is_instance_valid(dust_mesh):
+		clear_dust()
+		dust_mesh.hide()
 	lobby_figure.show()
 	player.position=Vector3(-1.5,.12,6.8)
 	player.rotation.y=0
@@ -977,8 +1058,8 @@ func new_emitter(slot: int) -> Node3D:
 func make_weapon() -> void:
 	gun = Node3D.new()
 	camera.add_child(gun)
-	gun.position = Vector3(.40,-.255,-.62)
-	gun.rotation.y = deg_to_rad(17.0)
+	gun.position = Vector3(.41,-.245,-.68)
+	gun.rotation.y = deg_to_rad(19.0)
 	for slot in range(MAGAZINES.size()):
 		var emitter := new_emitter(slot)
 		gun.add_child(emitter)
@@ -990,7 +1071,7 @@ func make_weapon() -> void:
 		tint_emitter(emitter,selected_skin[slot])
 	weapon_model = weapons[0]
 	secondary_model = weapons[1]
-	var arms := (load("res://assets/view_arms_v2_ao.glb") as PackedScene).instantiate() as Node3D
+	var arms := (load("res://assets/view_arms_v3_ao.glb") as PackedScene).instantiate() as Node3D
 	player_arms=arms
 	gun.add_child(arms)
 	arms.rotation.y = PI
@@ -1122,6 +1203,8 @@ func begin_round() -> void:
 	lobby_figure.hide()
 	if is_instance_valid(weapon_showcase):weapon_showcase.hide()
 	gun.show()
+	clear_dust()
+	if is_instance_valid(dust_mesh):dust_mesh.show()
 	print("ARENA_MATCH_STARTED")
 	yaw = 0.0
 	pitch = 0.0
@@ -1139,6 +1222,7 @@ func reset_actor(a: CharacterBody3D) -> void:
 	a.set_meta("steer_timer",0.0)
 	a.set_meta("steer_dir",Vector3.ZERO)
 	a.set_meta("anim_accum",0.0)
+	a.set_meta("dust_distance",0.0)
 	a.set_meta("stuck_time",0.0)
 	a.set_meta("shift_until",0.0)
 	a.set_meta("shift_next",ROUND_TIME-remaining+rng.randf_range(.8,2.0))
@@ -1220,6 +1304,9 @@ func finish_round() -> void:
 	lobby_figure.show()
 	if is_instance_valid(weapon_showcase):weapon_showcase.hide()
 	gun.hide()
+	if is_instance_valid(dust_mesh):
+		clear_dust()
+		dust_mesh.hide()
 	player.position=Vector3(-1.5,.12,6.8)
 	player.rotation.y=0
 	camera.rotation.x=0
@@ -1470,6 +1557,7 @@ func bot_tick(a: CharacterBody3D,delta: float) -> void:
 	a.move_and_slide()
 	var real := a.get_real_velocity().slide(Vector3.UP)
 	var speed := real.length()
+	step_dust(a,real,speed,delta)
 	var stuck:=float(a.get_meta("stuck_time",0.0))+delta if desired.length()>.8 and speed<.12 else 0.0
 	if stuck>.55:
 		a.set_meta("think",0.0)
@@ -1579,6 +1667,7 @@ func _physics_process(delta: float) -> void:
 		if start_delay>0:return
 		start_deadline=0
 	update_impacts(delta)
+	update_dust(delta)
 	hit_number_time=maxf(0,hit_number_time-delta)
 	feed_time=maxf(0,feed_time-delta)
 	med_cooldown=maxf(0,med_cooldown-delta)
@@ -1589,7 +1678,7 @@ func _physics_process(delta: float) -> void:
 	look_sway=look_sway.lerp(Vector2.ZERO,minf(delta*8.0,1.0))
 	shot_kick=move_toward(shot_kick,0,delta*.45)
 	camera.fov=lerpf(camera.fov,(32.0 if weapon_slot==2 else 46.0) if aim_down else (66.0 if sprinting else 60.0),minf(delta*12,1))
-	gun.position.x=lerpf(gun.position.x,(.02 if aim_down else .40)+look_sway.x*.025,minf(delta*12,1))
+	gun.position.x=lerpf(gun.position.x,(.02 if aim_down else .41)+look_sway.x*.025,minf(delta*12,1))
 	remaining -= delta
 	if remaining <= 0:
 		remaining = 0
@@ -1599,16 +1688,16 @@ func _physics_process(delta: float) -> void:
 	fire_flash = maxf(0, fire_flash-delta)
 	fire_left = maxf(0, fire_left-delta)
 	flash.visible = fire_flash>0
-	gun.position.z = lerpf(gun.position.z,-.62+shot_kick,delta*20)
+	gun.position.z = lerpf(gun.position.z,-.68+shot_kick,delta*20)
 	var speed:float=player.get_real_velocity().slide(Vector3.UP).length()
 	movement_phase+=delta*speed*2.85
 	var bob:float=sin(movement_phase)*.013*minf(speed/5.0,1.0)
 	var reload_phase:=0.0 if reload_left<=0.0 else 1.0-clampf(reload_left/RELOADS[weapon_slot],0,1)
 	var reload_dip:=sin(reload_phase*PI)*.15
 	weapon_change=maxf(0,weapon_change-delta)
-	gun.position.y=lerpf(gun.position.y,(-.29 if aim_down else (-.50 if sprinting else -.255))+bob-weapon_change*.55-reload_dip+look_sway.y*.018,delta*12)
+	gun.position.y=lerpf(gun.position.y,(-.29 if aim_down else (-.50 if sprinting else -.245))+bob-weapon_change*.55-reload_dip+look_sway.y*.018,delta*12)
 	gun.rotation.x=lerpf(gun.rotation.x,(-.20 if sprinting else 0.0)-shot_kick*.65+look_sway.y*.04,delta*12)
-	gun.rotation.y=lerpf(gun.rotation.y,(0.0 if aim_down else deg_to_rad(17.0))+look_sway.x*.045,delta*12)
+	gun.rotation.y=lerpf(gun.rotation.y,(0.0 if aim_down else deg_to_rad(19.0))+look_sway.x*.045,delta*12)
 	camera.position.y=lerpf(camera.position.y,1.60+bob*.33,delta*12)
 	if reload_left > 0:
 		reload_left -= delta
@@ -1817,7 +1906,7 @@ func run_visual_test() -> void:
 	auto_fire=true
 	# Deterministic camera/pose alignment used to compare against concept art.
 	set_physics_process(false)
-	var positions:Array[Vector3]=[Vector3(-2.2,.12,6.4),Vector3(-3.3,.12,4.5),Vector3(4.5,.12,1.4),Vector3(-5.0,.12,-.5),Vector3(.8,.12,-.4),Vector3(4.0,.12,-6),Vector3(-3.5,.12,-9),Vector3(10,.12,-8)]
+	var positions:Array[Vector3]=[Vector3(-2.2,.12,6.4),Vector3(-2.1,.12,4.1),Vector3(3.0,.12,2.1),Vector3(-5.0,.12,-.5),Vector3(.8,.12,-.4),Vector3(4.0,.12,-6),Vector3(-3.5,.12,-9),Vector3(10,.12,-8)]
 	for i in range(actors.size()):
 		reset_actor(actors[i])
 		actors[i].position=positions[i]
@@ -2131,6 +2220,7 @@ func run_sim_test() -> void:
 				if a.position.x > 12: flank_right=true
 	ok = check(flank_left and flank_right,"AI uses both flanking lanes") and ok
 	ok = check(approach,"bots reach contested capture zone in live physics simulation") and ok
+	ok=check(dust_cursor>0 and dust_puffs.size()==24,"actual grounded movement emits pooled footstep particles") and ok
 	remaining=0.01
 	for i in range(3):
 		await get_tree().physics_frame

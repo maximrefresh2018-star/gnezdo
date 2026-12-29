@@ -27,3 +27,5 @@ project, on the previously credited CC0 grounded character rigs. Rig and
 animation buffers were preserved. Rebuild source: tools/build_costume_variants.py.
 
 v0.7.5 original decorative equipment silhouette refinement: tools/refine_costume_silhouette.py transforms only project-added skinned pack/hair vertices; the underlying credited CC0 mesh, UVs, weights, joints, original locomotion animation and bind buffers are preserved. No new external artwork.
+
+v0.7.6 male glove repaint is a material-only change of the project's original costume colors on the credited CC0 rig, using actual hand and forearm skin weights. tools/refine_ranger_gloves.py preserves all 229 geometry, skin and animation accessors.

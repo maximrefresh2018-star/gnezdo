@@ -57,7 +57,7 @@ func render_menu() -> void:
 		button("settings",Rect2(56,s.y*.80,s.x*.34,58),"НАСТРОЙКИ",false,23)
 		button("operative_next",Rect2(s.x-332,23,302,58),("РЕЙНДЖЕР" if arena.selected_operative==0 else "РАЗВЕДЧИК")+"   ↔",false,19)
 		label_at(arena.WEAPON_NAMES[arena.selected_weapon],Vector2(s.x*.57,s.y-48),24)
-		label_at("OFFLINE BUILD  /  v0.7.5",Vector2(56,s.y-28),15,DIM)
+		label_at("OFFLINE BUILD  /  v0.7.6",Vector2(56,s.y-28),15,DIM)
 	elif arena.menu_page=="arsenal":
 		draw_rect(Rect2(0,0,s.x*.52,s.y),Color(.02,.055,.075,.96))
 		label_at("ОРУЖЕЙНАЯ",Vector2(40,70),38)

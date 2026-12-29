@@ -169,6 +169,12 @@ func use_baked(id:String,p:Vector3,angle:float,scale_:float) -> Node3D:
 						mat.normal_enabled=true
 						mat.normal_texture=load("res://assets/premium_trim_n.jpg")
 						mat.normal_scale=.40
+					elif name_=="glass":
+						mat.albedo_texture=load("res://assets/premium_window_glass_v2.jpg")
+						mat.albedo_color=Color("#fff4e2")
+						mat.emission_enabled=true
+						mat.emission=Color("#dfad63")
+						mat.emission_energy_multiplier=.12
 					elif name_=="canvas":
 						mat.albedo_color=Color("#d7c8b7")
 						mat.normal_enabled=true
@@ -246,6 +252,29 @@ func hero_saloon_collision(p:Vector3,angle:float,scale_:float) -> void:
 	warm.omni_range=4.8*scale_
 	warm.shadow_enabled=false
 	arena.add_child(warm)
+	# One small mesh carries the warm emissive lantern halos on the actual
+	# saloon facade. The underlying lamps and their materials remain real geometry.
+	var halo_st:=SurfaceTool.new()
+	halo_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for x in [-4.62,-1.60,1.60,4.62]:
+		for y in [2.62,5.60]:
+			var center:=p+basis*Vector3(x,y,4.61)*scale_
+			var a:=basis*Vector3(.34,0,0)*scale_
+			var b:=Vector3(0,.40,0)*scale_
+			var pts:=[center-a-b,center+a-b,center+a+b,center-a+b]
+			var uv:=[Vector2(0,1),Vector2(1,1),Vector2(1,0),Vector2(0,0)]
+			for i in [0,1,2,0,2,3]:
+				halo_st.set_uv(uv[i])
+				halo_st.add_vertex(pts[i])
+	halo_st.generate_normals()
+	var halos:=MeshInstance3D.new()
+	halos.mesh=halo_st.commit()
+	var mat:=ShaderMaterial.new()
+	mat.shader=preload("res://assets/lantern_halo.gdshader")
+	halos.material_override=mat
+	halos.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	halos.set_meta("frontier_independent",true)
+	arena.add_child(halos)
 
 func cover_anchor(p:Vector3,s:Vector3) -> void:
 	for off in [Vector3(0,0,s.z*.5+.92),Vector3(0,0,-s.z*.5-.92),Vector3(s.x*.5+.92,0,0),Vector3(-s.x*.5-.92,0,0)]:
@@ -368,7 +397,7 @@ func tavern_window(p:Vector3,angle:float) -> void:
 	var glow:MeshInstance3D=arena.box(base,Vector3(0,0,.068),Vector3(.70,.91,.035),CREAM)
 	if not frontier_mats.has("premium_window"):
 		var m:=StandardMaterial3D.new()
-		m.albedo_texture=load("res://assets/premium_glass.jpg")
+		m.albedo_texture=load("res://assets/premium_window_glass_v2.jpg")
 		m.emission_enabled=true
 		m.emission=Color("#d58f32")
 		m.emission_energy_multiplier=.18
@@ -659,8 +688,8 @@ func mesa(p:Vector3,w:float,d:float,h:float,seed_:int) -> void:
 		var ring:=PackedVector3Array()
 		for i in range(steps):
 			var a:=TAU*float(i)/steps
-			var r:=widths[j]*(1.0+uneven[i]+rng.randf_range(-.018,.018))
-			var ht:=heights[j]*h+sin(a*4+seed_)*.28*(.2+heights[j])
+			var r:=widths[j]*(1.0+uneven[i]+.032*sin(a*11+heights[j]*5)+rng.randf_range(-.018,.018))
+			var ht:=heights[j]*h+sin(a*4+seed_)*.55*(.2+heights[j])+sin(a*9+seed_)*.20*heights[j]
 			ring.append(p+Vector3(cos(a)*w*r*.5+.35*sin(j*.7),ht,sin(a)*d*r*.5))
 		rings.append(ring)
 	var st:=SurfaceTool.new()
@@ -951,6 +980,8 @@ func setup_world() -> void:
 	mesa(Vector3(-33,-.15,-67),28,16,15,37)
 	mesa(Vector3(4,-.15,-78),38,21,19,61)
 	mesa(Vector3(25,-.15,-88),45,28,21,73)
+	mesa(Vector3(-5,-.15,-86),15,12,22,101)
+	mesa(Vector3(12,-.15,-91),12,10,20,109)
 	mesa(Vector3(-18,-.15,78),39,23,17,89)
 	mesa(Vector3(-43,-.15,58),33,26,16,13)
 	mesa(Vector3(43,-.15,70),42,27,19,31)
