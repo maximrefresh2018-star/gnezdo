@@ -19,3 +19,6 @@ External CC0 geometry and materials are documented in assets/FRONTIER_LICENSE.tx
 
 ## v0.4 — control point
 Offline 3v3, 5-minute matches or 150 points. Both teams contest a single point; a team scores for a capture, eliminations, and time held. Opposing presence blocks scoring, and a captured point can be neutralized and retaken. Bots move toward the objective and strafe when engaged. The HUD shows health, separate armor, capture state, reserve ammo, medkit charges and cooldown. Right-side controls add aim zoom and switching between two fictional emitter modes. All assets remain original or CC0.
+
+## v0.5 — visual rebuild (in validation)
+Copper Crossing is now an asymmetric plaza with detailed textured architecture and a central saloon, premium environment props, brick paving, new human character meshes reduced to 30k triangles with original action animations, recolored team clothing and occluded team contours. The prior 0.4 gameplay mechanics remain intact. All newly integrated environment and character source assets are CC0; see assets/FRONTIER_LICENSE.txt. The approved visual concept is a target, not a screenshot or claim of current visual parity.

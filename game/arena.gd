@@ -5,8 +5,8 @@ const ORANGE := Color("#f78642")
 const PALE := Color("#e8f3ee")
 const NAVY := Color("#203442")
 const METAL := Color("#52636a")
-const SPOTS_A := [Vector3(-2.6,0.12,12), Vector3(0,0.12,13), Vector3(2.6,0.12,12)]
-const SPOTS_B := [Vector3(-2.6,0.12,-12), Vector3(0,0.12,-13), Vector3(2.6,0.12,-12)]
+const SPOTS_A := [Vector3(-2.9,0.12,8), Vector3(0,0.12,9), Vector3(2.9,0.12,8)]
+const SPOTS_B := [Vector3(-4.3,0.12,-8.7), Vector3(0,0.12,-8.5), Vector3(4.3,0.12,-8.7)]
 const ROUND_TIME := 300.0
 const HILL_LIMIT := 150
 const HILL_RADIUS := 3.5
@@ -209,8 +209,8 @@ func create_world() -> void:
 	sky.sky_material = skymat
 	e.sky = sky
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color("#e6d9c8")
-	e.ambient_light_energy = 0.88
+	e.ambient_light_color = Color("#bed4ea")
+	e.ambient_light_energy = 0.56
 	e.fog_enabled = true
 	e.fog_density = 0.0025
 	e.fog_light_color = Color("#d6c6b5")
@@ -218,14 +218,16 @@ func create_world() -> void:
 	world.environment = e
 	add_child(world)
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-48,-65,0)
-	sun.light_energy = 1.05
+	sun.rotation_degrees = Vector3(-43,-40,0)
+	sun.light_energy = 1.12
 	sun.light_color = Color("#fff1d2")
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 28.0
-	sun.shadow_bias = .12
-	sun.shadow_normal_bias = 1.1
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = 36.0
+	sun.shadow_bias = .055
+	sun.shadow_normal_bias = .75
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.directional_shadow_blend_splits=true
+	sun.shadow_blur=1.6
 	add_child(sun)
 	art.setup_world()
 
@@ -333,28 +335,25 @@ func make_fighter(a: CharacterBody3D, team: int) -> void:
 	model.name = "Fighter"
 	a.add_child(model)
 	var team_color := Color("#4b8dd5") if team == 0 else Color("#dc543d")
-	var asset := load("res://assets/operative.glb") as PackedScene
-	var figure: Node3D = asset.instantiate()
+	var variant:int=actors.size()%2
+	var asset:=load("res://assets/ranger_f.glb" if variant==0 else "res://assets/ranger_m.glb") as PackedScene
+	var figure:Node3D=asset.instantiate()
 	model.add_child(figure)
-	figure.rotation.y = PI
-	figure.scale = Vector3(1.02,1.02,1.02)
+	figure.rotation.y=PI
+	figure.scale=Vector3.ONE*(1.055 if variant==0 else 1.0)
+	var outline:=ShaderMaterial.new()
+	outline.shader=preload("res://assets/team_outline.gdshader")
+	outline.set_shader_parameter("team_tint", team_color)
 	for child in figure.find_children("*","MeshInstance3D",true,false):
-		var m := child as MeshInstance3D
-		for surf in range(m.mesh.get_surface_count()):
-			var mat := m.mesh.surface_get_material(surf)
+		var mi:=child as MeshInstance3D
+		for surf in range(mi.mesh.get_surface_count()):
+			var mat:=mi.mesh.surface_get_material(surf)
 			if mat is StandardMaterial3D:
-				var name_key:String=mat.resource_name
 				var own:=mat.duplicate() as StandardMaterial3D
-				var variant:int=actors.size()%3
-				if "TEAM_" in name_key:
-					own.albedo_color=team_color
-				elif "Uniform" in name_key:
-					own.albedo_color=[Color("#356c93"),Color("#8d7450"),Color("#46565b")][variant]
-				elif "Ripstop" in name_key:
-					own.albedo_color=[Color("#435267"),Color("#7b6c56"),Color("#435348")][variant]
-				elif "Ballistic" in name_key:
-					own.albedo_color=[Color("#77756b"),Color("#67615b"),Color("#2a3338")][variant]
-				m.set_surface_override_material(surf,own)
+				own.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+				own.albedo_texture=load("res://assets/ranger_"+("f" if variant==0 else "m")+"_"+("a" if team==0 else "b")+".jpg")
+				own.next_pass=outline
+				mi.set_surface_override_material(surf,own)
 	var animator := figure.find_child("AnimationPlayer",true,false) as AnimationPlayer
 	if animator:
 		for anim in animator.get_animation_list():
@@ -364,15 +363,15 @@ func make_fighter(a: CharacterBody3D, team: int) -> void:
 	var emitter := (load("res://assets/pulse_emitter.glb") as PackedScene).instantiate() as Node3D
 	model.add_child(emitter)
 	emitter.rotation.y = PI
-	emitter.position = Vector3(0,1.29,-.30)
-	emitter.scale = Vector3(.65,.65,.65)
+	emitter.position = Vector3(.11,1.24,-.36)
+	emitter.scale = Vector3(.70,.70,.70)
 	var tag := Label3D.new()
 	tag.name="TeamTag"
 	tag.text = ("СОЮЗНИК" if team==0 else "ПРОТИВНИК") + "\n◆"
-	tag.font_size=28
+	tag.font_size=23
 	tag.outline_size=5
 	tag.modulate = team_color
-	tag.pixel_size = 0.0038
+	tag.pixel_size = 0.0032
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	tag.position.y = 2.10
 	a.add_child(tag)
@@ -380,7 +379,7 @@ func make_fighter(a: CharacterBody3D, team: int) -> void:
 func make_weapon() -> void:
 	gun = Node3D.new()
 	camera.add_child(gun)
-	gun.position = Vector3(0.41,-0.43,-0.64)
+	gun.position = Vector3(0.42,-0.38,-0.60)
 	var emitter := (load("res://assets/pulse_emitter.glb") as PackedScene).instantiate() as Node3D
 	gun.add_child(emitter)
 	weapon_model = emitter
@@ -405,7 +404,7 @@ func make_weapon() -> void:
 	arms.rotation.y = PI
 	arms.position = emitter.position
 	arms.scale = emitter.scale
-	flash = ball(gun,Vector3(0,0.03,-0.59),Vector3(0.26,0.20,0.30),Color("#fff0ad"))
+	flash = ball(gun,Vector3(0,0.03,-0.59),Vector3(0.12,0.10,0.16),Color("#ffe49d"))
 	flash.material_override = flash.material_override.duplicate()
 	var fm := flash.material_override as StandardMaterial3D
 	fm.emission_enabled = true
@@ -414,11 +413,11 @@ func make_weapon() -> void:
 
 func make_lobby_display() -> void:
 	# The showcase uses the actual saloon interior, then begin_round restores the spawn.
-	player.position=Vector3(-12.8,0.12,2.7)
+	player.position=Vector3(-1.5,0.12,6.8)
 	player.rotation.y=0.0
 	lobby_figure = Node3D.new()
 	camera.add_child(lobby_figure)
-	lobby_figure.position = Vector3(1.13,-1.23,-1.90)
+	lobby_figure.position = Vector3(1.08,-1.33,-2.16)
 	lobby_figure.rotation.y = -0.15
 	var base := CylinderMesh.new()
 	base.top_radius = .44
@@ -432,7 +431,7 @@ func make_lobby_display() -> void:
 	trim.height = .05
 	trim.radial_segments = 24
 	mesh(lobby_figure,trim,Vector3(0,-.045,0),Color("#76a1a5"))
-	var figure: Node3D = (load("res://assets/operative.glb") as PackedScene).instantiate()
+	var figure: Node3D = (load("res://assets/ranger_m.glb") as PackedScene).instantiate()
 	lobby_figure.add_child(figure)
 	var animator := figure.find_child("AnimationPlayer",true,false) as AnimationPlayer
 	if animator:
@@ -442,6 +441,12 @@ func make_lobby_display() -> void:
 	lobby_figure.add_child(emitter)
 	emitter.position = Vector3(0,1.29,.30)
 	emitter.scale = Vector3(.65,.65,.65)
+	var fill:=OmniLight3D.new()
+	lobby_figure.add_child(fill)
+	fill.position=Vector3(-1.0,1.75,1.48)
+	fill.light_color=Color("#ffdfbb")
+	fill.light_energy=1.5
+	fill.omni_range=3.0
 	gun.hide()
 
 func make_hud() -> void:
@@ -683,7 +688,7 @@ func _physics_process(delta: float) -> void:
 	gun.position.z = lerpf(gun.position.z,-0.57 if fire_flash>0 else -0.64,delta*20)
 	var speed:float=Vector2(player.velocity.x,player.velocity.z).length()
 	var bob:float=sin(remaining*14.0)*.016*minf(speed/5.0,1.0)
-	gun.position.y=lerpf(gun.position.y,(-.31 if aim_down else -.43)+bob,delta*12)
+	gun.position.y=lerpf(gun.position.y,(-.31 if aim_down else -.38)+bob,delta*12)
 	if reload_left > 0:
 		reload_left -= delta
 		gun.rotation.z = sin(clampf(reload_left,0,1)*PI)*0.48
@@ -803,7 +808,7 @@ func run_self_test() -> void:
 	ok = check(camera.current and player.is_on_floor(),"player camera and ground collision") and ok
 	ok = check(ammo==20 and remaining>0,"round initializes") and ok
 	var open_door:Dictionary=ray_hit(Vector3(-7.1,1.5,-1.6),Vector3(-8.95,1.5,-1.6),player)
-	var closed_wall:Dictionary=ray_hit(Vector3(-5.4,1.5,-8.0),Vector3(-7.3,1.5,-8.0),player)
+	var closed_wall:Dictionary=ray_hit(Vector3(-7.65,1.5,-.05),Vector3(-8.1,1.5,-.05),player)
 	ok = check(open_door.is_empty() and not closed_wall.is_empty(),"saloon doorway and solid storefront collision") and ok
 	var enemy: CharacterBody3D = actors[3]
 	enemy.position = player.position+Vector3(0,0,-5)

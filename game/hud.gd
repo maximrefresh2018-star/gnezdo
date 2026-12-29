@@ -41,7 +41,7 @@ func _draw() -> void:
 		card(Rect2(56,s.y*.62, s.x*.34,76),Color("#137f96"),14)
 		label_at("СЫГРАТЬ ЕЩЁ" if arena.finished else "НАЧАТЬ МАТЧ",Vector2(82,s.y*.62+49),30)
 		label_at("Коснись экрана для старта",Vector2(56,s.y*.62+117),18,DIM)
-		label_at("OFFLINE BUILD  /  v0.4.0",Vector2(56,s.y-33),15,DIM)
+		label_at("OFFLINE BUILD  /  v0.5.0",Vector2(56,s.y-33),15,DIM)
 		# location and mode tag
 		card(Rect2(s.x-310,24,280,56),BG)
 		label_at("ОПЕРАТИВНИК  /  07",Vector2(s.x-285,59),19,LIGHT)

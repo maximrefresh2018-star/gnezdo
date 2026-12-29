@@ -56,6 +56,10 @@ sleep 2
 adb shell input tap "$((W*1050/1280))" "$((H*475/720))"
 sleep 2
 adb exec-out screencap -p > build/evidence/match-after.png
+# Full view of the central square, plus additional movement to validate the rebuilt map.
+adb shell input swipe "$((W*11/100))" "$((H*75/100))" "$((W*11/100))" "$((H*50/100))" 1800
+sleep 3
+adb exec-out screencap -p > build/evidence/plaza.png
 adb shell pidof "$PKG"
 adb logcat -d > build/evidence/logcat.txt
 grep -q 'ARENA_AIM_CHANGED true' build/evidence/logcat.txt

@@ -233,89 +233,90 @@ func wagon(p:Vector3,angle:float) -> void:
 	canvas.material_override.cull_mode=BaseMaterial3D.CULL_DISABLED
 	collision(p+Vector3(0,1.1,0),Vector3(1.7,2.2,2.5),Vector3(0,angle,0))
 
+# Higher fidelity CC0 assets; individual collision shells are deliberately authored
+# for a walkable central plaza with side passages rather than a symmetric corridor.
+func plaza_asset(id: String,pos: Vector3,angle: float,scale_: float) -> Node3D:
+	var scene := load("res://assets/"+id+".glb") as PackedScene
+	var root := scene.instantiate() as Node3D
+	arena.add_child(root)
+	root.position=pos
+	root.rotation_degrees.y=angle
+	root.scale=Vector3.ONE*scale_
+	for child in root.find_children("*","MeshInstance3D",true,false):
+		var mi:=child as MeshInstance3D
+		if mi.mesh!=null and id!="covered-wagon":
+			var body:=StaticBody3D.new()
+			arena.add_child(body)
+			body.collision_layer=1
+			body.collision_mask=0
+			body.global_transform=mi.global_transform
+			var shape:=CollisionShape3D.new()
+			shape.shape=mi.mesh.create_trimesh_shape()
+			body.add_child(shape)
+		for i in range(mi.mesh.get_surface_count()):
+			var mat:=mi.mesh.surface_get_material(i) as StandardMaterial3D
+			if mat:
+				mat.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	return root
+
+func ground_plane(p:Vector3,w:float,d:float,asset:String,repeat:Vector2,tint:Color) -> void:
+	var plane:=PlaneMesh.new()
+	plane.size=Vector2(w,d)
+	var n:MeshInstance3D=arena.mesh(arena,plane,p,tint)
+	var m:=StandardMaterial3D.new()
+	m.albedo_color=tint
+	m.albedo_texture=load("res://assets/"+asset+".jpg")
+	m.normal_enabled=true
+	m.normal_texture=load("res://assets/"+asset+"_n.jpg")
+	m.normal_scale=.75
+	m.roughness=.91
+	m.uv1_scale=Vector3(repeat.x,repeat.y,1)
+	m.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	n.material_override=m
+
+func building_shell(pos:Vector3,angle:float,scale_:float,w:float,d:float,front_clear:float=1.5) -> void:
+	var transform:=Basis(Vector3.UP,deg_to_rad(angle))
+	var body_pos:=pos+transform*Vector3(0,3.8*scale_,-front_clear*scale_)
+	collision(body_pos,Vector3(w*scale_,7.6*scale_,(d-front_clear*2)*scale_),Vector3(0,angle,0))
+
 func setup_world() -> void:
 	prepare()
-	var floor_body:StaticBody3D=arena.solid(Vector3(0,-.24,0),Vector3(36,.48,34),Color("#ca9c64"))
-	paint(mesh_on(floor_body),"sand",Color("#e2c29e"),.54,.48)
-	for x in [-17.8,17.8]:
-		wall(Vector3(x,2.1,0),Vector3(.45,4.2,34),Color("#a69779"))
-	for z in [-16.8,16.8]:
-		wall(Vector3(0,1.5,z),Vector3(36,3.0,.45),Color("#b5a58e"))
-	var z_list:=[-11.2,-8.0,-4.8,-1.6,1.6,4.8,8.0,11.2]
-	var left_ids:=["001","004","002","000","000","003","005","001"]
-	var right_ids:=["003","001","005","000","000","004","002","001"]
-	var left_names:=["DRY GOODS","SUNSET INN","SAVINGS","COPPER LANTERN","COPPER LANTERN","POST OFFICE","SUPPLY DEPOT","WORKSHOP"]
-	var right_names:=["TOWN OFFICE","BAKERY","TAILOR","THE BLUE SPUR","THE BLUE SPUR","HOTEL","CREDIT UNION","MARKET"]
-	var tones:=[Color("#9a694c"),Color("#c8ae84"),Color("#677f8c"),Color("#8d513a"),Color("#8d513a"),Color("#a58361"),Color("#79959b"),Color("#c2a277")]
-	for i in range(8):
-		var z:float=z_list[i]
-		var open:bool=i==3 or i==4
-		across(-1,z,left_ids[i],tones[i],left_names[i],open)
-		across(1,z,right_ids[i],tones[(i+2)%8],right_names[i],open)
-	for side in [-1,1]:
-		interior(side)
-		for z in [-12.7,-8,-4.8,4.8,9.0,12.7]:
-			piece("044",Vector3(side*5.0,0,z),0)
-		for z in [-10.0,-5.7,5.7,10.0]:
-			piece("048",Vector3(side*4.8,.37,z))
-			collision(Vector3(side*4.8,.45,z),Vector3(.7,.9,.7))
-		for z in [-7.3,7.3]:
-			piece("050",Vector3(side*3.45,.36,z),side*15)
-			collision(Vector3(side*3.45,.5,z),Vector3(1.1,1.0,1.1))
-	# Centre of the arena retains a clean traversable route with environmental cover.
-	piece("060",Vector3(-3.1,0,0),15,Vector3(.9,.9,.9))
-	collision(Vector3(-3.1,.60,0),Vector3(1.65,1.2,1.65))
-	wagon(Vector3(4.0,0,0.0),-12.0)
-	piece("047",Vector3(-5.4,0,2.2),90)
-	piece("043",Vector3(-4.7,0,-2.5),90)
-	collision(Vector3(-4.7,.42,-2.5),Vector3(.8,.84,2.1))
-	for p in [Vector3(-3,.5,-5),Vector3(3,.5,5),Vector3(-3,.5,4),Vector3(3,.5,-4)]:
-		var b:StaticBody3D=arena.solid(p,Vector3(1.25,1.0,1.15),TRIM)
-		crate(b,Vector3(1.25,1.0,1.15))
-		paint(mesh_on(b),"wood",Color("#b88a5b"),.7)
-	# Bright canvas storefront shades and planters define distinct places along the street.
-	for item in [[-1,-8.0,Color("#9a513f")],[1,8.0,Color("#498293")],[-1,-4.8,Color("#bd8c51")],[1,4.8,Color("#797f54")]]:
-		var side: int = item[0]
-		var z: float = item[1]
-		var tint: Color = item[2]
-		for k in range(7):
-			var strip_color := tint if k%2==0 else Color("#e9d8b8")
-			arena.box(arena,Vector3(side*5.45,3.17,z-1.17+k*.39),Vector3(1.42,.09,.40),strip_color,Vector3(0,0,side*12))
-			arena.box(arena,Vector3(side*4.77,3.01,z-1.17+k*.39),Vector3(.05,.24,.40),strip_color)
-	# Plants at the edge of the plaza (not on the capture surface).
-	for point in [Vector3(-5.65,0,3.0),Vector3(5.8,0,-2.8),Vector3(-5.1,0,-10.9),Vector3(5.1,0,11.0)]:
-		var pot := CylinderMesh.new()
-		pot.top_radius=.35;pot.bottom_radius=.23;pot.height=.52;pot.radial_segments=12
-		arena.mesh(arena,pot,point+Vector3.UP*.26,Color("#ad6242"))
-		arena.ball(arena,point+Vector3.UP*.66,Vector3(.72,.58,.7),Color("#557348"))
-		for i in range(5):
-			var angle:=float(i)*TAU/5.0
-			arena.ball(arena,point+Vector3(cos(angle)*.23,.78+sin(i*2)*.10,sin(angle)*.23),Vector3(.40,.54,.35),Color("#6b8950"))
-	# Elevated water cistern skyline landmark. All art is decorative and original.
-	var tower:=Vector3(11.0,0,-13.6)
-	for tx in [-.85,.85]:
-		for tz in [-.85,.85]:
-			timber(arena,tower+Vector3(tx,3.25,tz),Vector3(.23,6.5,.23),TIMBER)
-	timber(arena,tower+Vector3(0,6.5,0),Vector3(2.42,.23,2.42),TIMBER)
-	var tank:=CylinderMesh.new()
-	tank.top_radius=1.05;tank.bottom_radius=1.05;tank.height=2.15;tank.radial_segments=24
-	var cistern:MeshInstance3D=arena.mesh(arena,tank,tower+Vector3.UP*7.65,Color("#9c8060"))
-	paint(cistern,"wood",Color("#b28d65"),.78)
-	for dy in [-.85,.1,.85]:
-		var band:=CylinderMesh.new()
-		band.top_radius=1.08;band.bottom_radius=1.08;band.height=.11;band.radial_segments=24
-		arena.mesh(arena,band,tower+Vector3.UP*(7.65+dy),IRON)
-	var cap:=CylinderMesh.new()
-	cap.top_radius=.06;cap.bottom_radius=1.2;cap.height=.68;cap.radial_segments=24
-	arena.mesh(arena,cap,tower+Vector3.UP*9.02,Color("#866344"))
+	# Road: separate true UV-mapped paved patches, worn sandstone and masonry.
+	collision(Vector3(0,-.25,0),Vector3(44,.5,39))
+	ground_plane(Vector3(0,0,0),44,39,"frontier_sand",Vector2(12,11),Color("#edd5b3"))
+	ground_plane(Vector3(0,.012,8),10.4,11.0,"plaza_bricks",Vector2(5.2,5.5),Color("#cba58c"))
+	ground_plane(Vector3(-5.4,.013,-.6),4.4,10.5,"plaza_bricks",Vector2(2.2,5.3),Color("#cba58c"))
+	ground_plane(Vector3(6.6,.013,-4.0),5.0,12.0,"plaza_bricks",Vector2(2.5,6),Color("#cba58c"))
+	ground_plane(Vector3(0,.012,-11),13,6,"plaza_bricks",Vector2(6.5,3),Color("#cba58c"))
+	# Focal saloon, comparable to the concept composition. North face of square.
+	plaza_asset("saloon",Vector3(0,0,-13.8),0,.87)
+	# Asymmetric street frontage, diverse architectural silhouettes.
+	plaza_asset("western-hotel",Vector3(13.3,0,-5),-90,.84)
+	plaza_asset("general-store",Vector3(-13.1,0,7.8),90,.84)
+	plaza_asset("general-store",Vector3(13.0,0,8.5),-90,.83)
+	plaza_asset("western-hotel",Vector3(-13.6,0,-8.4),90,.76)
+	# Accessible side tavern with two entrances and genuine mezzanine stairs.
+	across(-1,-1.6,"000",Color("#587d88"),"COPPER LANTERN",true)
+	across(-1,1.6,"000",Color("#587d88"),"COPPER LANTERN",true)
+	interior(-1)
+	# A solid covered wagon and nearby freight offset the center, leaving both routes open.
+	plaza_asset("covered-wagon",Vector3(4.4,0,.2),-22,.85)
+	collision(Vector3(4.4,1.3,.2),Vector3(1.75,2.6,3.4),Vector3(0,-22,0))
+	for data in [[Vector3(-4.2,0,-1.9),"060",15],[Vector3(-5.8,0,4.0),"047",60],[Vector3(5.9,0,5.2),"043",90],[Vector3(3.2,0,-4.8),"048",0],[Vector3(-2.2,0,-7.2),"050",20]]:
+		piece(data[1],data[0],float(data[2]))
+		collision(data[0]+Vector3.UP*.48,Vector3(1.25,1.0,1.15))
+	for x in [-20.0,20.0]:
+		wall(Vector3(x,2.0,0),Vector3(.4,4,36),Color("#97856c"))
+	for z in [-18.2,18.2]:
+		wall(Vector3(0,1.55,z),Vector3(40,3.1,.4),Color("#b09e83"))
+	# Foreground market stalls and skyline beyond playable boundary.
+	piece("058",Vector3(-10,0,-21.5),0,Vector3(1.6,1.6,1.6))
+	piece("059",Vector3(10,0,-21.5),180,Vector3(1.6,1.6,1.6))
+	piece("056",Vector3(16,0,-22.0),0)
 	flags()
-	piece("058",Vector3(-12,0,-19.5),0,Vector3(1.3,1.3,1.3))
-	piece("059",Vector3(12,0,19.5),180)
-	piece("056",Vector3(7,0,-22.0),0)
-	# Warm ochre rock silhouettes give the level an outdoor setting.
-	for i in range(9):
-		var k:float=float(i)
-		var n:MeshInstance3D=arena.ball(arena,Vector3(-32+k*8,1.0,-37),Vector3(16,8+sin(k*3)*4,9),Color("#b78b74"))
+	for i in range(10):
+		var k:=float(i)
+		var n:MeshInstance3D=arena.ball(arena,Vector3(-34+k*8,1.0,-37),Vector3(16,8+sin(k*3)*4,9),Color("#bc8976"))
 		n.rotation.y=k
 	library.free()
 	print("FRONTIER_WORLD_READY")

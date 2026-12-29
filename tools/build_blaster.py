@@ -6,19 +6,24 @@ bpy.ops.object.select_all(action='SELECT');bpy.ops.object.delete(use_global=Fals
 def mat(name,c,rough,metal=0):
     m=bpy.data.materials.new(name);m.use_nodes=True;m.diffuse_color=(*c,1)
     p=m.node_tree.nodes.get('Principled BSDF');p.inputs['Base Color'].default_value=(*c,1);p.inputs['Roughness'].default_value=rough;p.inputs['Metallic'].default_value=metal
+    tex_name={'Graphite polymer':'graphite','Anodized titanium':'metal','Amber enamel':'orange','Textured grip':'grip','Machined highlight':'white'}.get(name)
+    if tex_name:
+        location=os.path.abspath(os.path.join(out,'../../arena-quality/paint',tex_name+'.jpg'))
+        if os.path.exists(location):
+            tex=m.node_tree.nodes.new('ShaderNodeTexImage');tex.image=bpy.data.images.load(location);tex.image.pack();m.node_tree.links.new(tex.outputs['Color'],p.inputs['Base Color'])
     return m
 dark=mat('Graphite polymer',(.032,.046,.054),.59,.05)
 gray=mat('Anodized titanium',(.12,.14,.15),.40,.63)
-gold=mat('Amber enamel',(.42,.43,.41),.38,.55)
+gold=mat('Amber enamel',(.83,.27,.055),.47,.22)
 cyan=mat('Cool indicator',(.64,.12,.05),.38,.1)
 rubber=mat('Textured grip',(.014,.019,.023),.88)
-steel=mat('Machined highlight',(.56,.60,.59),.31,.65)
+steel=mat('Machined highlight',(.72,.70,.65),.37,.46)
 def finish(o,n,m):
     o.name=n;o.data.materials.append(m);return o
 def box(n,pos,size,m,bev=.012,rot=(0,0,0)):
     bpy.ops.mesh.primitive_cube_add(size=1,location=pos,rotation=rot);o=bpy.context.object;o.dimensions=size
     bpy.ops.object.transform_apply(location=False,rotation=False,scale=True)
-    b=o.modifiers.new('Soft faceted edge','BEVEL');b.width=min(bev,min(size)*.4);b.segments=2
+    b=o.modifiers.new('Soft faceted edge','BEVEL');b.width=min(bev,min(size)*.4);b.segments=4
     bpy.ops.object.modifier_apply(modifier=b.name);norm=o.modifiers.new('Surface normals','WEIGHTED_NORMAL');bpy.ops.object.modifier_apply(modifier=norm.name)
     return finish(o,n,m)
 def cyl(n,pos,r,length,m,rot=(math.pi/2,0,0),count=16):
@@ -31,11 +36,15 @@ def ell(n,pos,dim,m,rot=(0,0,0)):
     return finish(o,n,m)
 # Blender forward -Y, translated to Godot +Z; game rotates by PI.
 box('Long sculpted receiver',(0,-.08,0),(.175,.62,.205),dark,.03)
-box('Upper contrasting shell',(0,-.1,.07),(.18,.49,.098),gold,.02)
+box('Upper contrasting shell',(0,-.1,.07),(.18,.49,.098),gold,.035)
+box('Ceramic inset fairing',(0,-.19,.102),(.178,.26,.055),steel,.02)
+box('Rear marked panel',(0,.13,.106),(.172,.14,.05),gold,.015)
 box('Rear shoulder shell',(0,.22,-.045),(.135,.115,.145),gray,.017)
 box('Rear padded grip',(0,.292,-.055),(.115,.018,.155),rubber,.008)
 for s in [-1,1]:
     box('Inlaid metal cheek',(s*.103,-.057,.022),(.028,.343,.077),gray,.01)
+    box('White shell overlay',(s*.113,-.132,.063),(.025,.19,.082),steel,.014,rot=(0,s*.14,0))
+    box('Orange rear accent',(s*.115,.105,.038),(.027,.16,.075),gold,.013)
     box('Recessed panel',(s*.123,-.12,.025),(.011,.17,.039),dark,.005)
     for k in range(5):
         box('Decorative vents',(s*.131,-.189+k*.024,.025),(.008,.009,.040),steel,.003,rot=(math.pi*.2,0,0))
@@ -57,7 +66,7 @@ for j in range(9):box('Rail rib',(0,.07-j*.038,.159),(.10,.017,.024),gray,.003)
 box('Compact electronic sight base',(0,.06,.182),(.118,.15,.044),gray,.008)
 box('Sight housing left',(-.045,.06,.235),(.032,.106,.08),dark,.009)
 box('Sight housing right',(.045,.06,.235),(.032,.106,.08),dark,.009)
-box('Sight crown',(0,.06,.275),(.10,.11,.025),dark,.005)
+box('Sight crown',(0,.06,.275),(.10,.11,.025),gold,.008)
 box('Fictional targeting glass',(0,.06,.235),(.056,.013,.047),cyan,.003)
 # export selected parts combined by material
 groups={}
@@ -68,4 +77,4 @@ for m,objs in groups.items():
     for o in objs:o.select_set(True)
     bpy.context.view_layer.objects.active=objs[0];bpy.ops.object.join();objs[0].name=m
 bpy.ops.object.select_all(action='SELECT')
-bpy.ops.export_scene.gltf(filepath=os.path.join(out,'pulse_emitter.glb'),export_format='GLB',use_selection=True)
+bpy.ops.export_scene.gltf(filepath=os.path.join(out,'pulse_emitter.glb'),export_format='GLB',use_selection=True,export_image_format='AUTO')

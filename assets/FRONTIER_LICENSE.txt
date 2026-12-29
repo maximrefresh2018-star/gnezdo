@@ -5,3 +5,13 @@ https://cdn.3dassets.dev/assets/30133/v1/model.glb
 Poly Haven CC0 textures: red_sand, wood_planks, blue_painted_planks, dark_planks, painted_plaster_wall.
 https://polyhaven.com/license
 Textures resized and compressed for Android.
+
+Grab3D CC0 1.0 models:
+https://grab3d.com/models/buildings/saloon/
+https://grab3d.com/models/buildings/general-store/
+https://grab3d.com/models/buildings/western-hotel/
+https://grab3d.com/models/vehicles/covered-wagon/
+https://grab3d.com/models/characters/female-soldier/
+https://grab3d.com/models/characters/cyberpunk-character/
+Character meshes reduced and pose animations adapted in Blender.
+Poly Haven Short Bricks Floor: https://polyhaven.com/a/short_bricks_floor (CC0).
