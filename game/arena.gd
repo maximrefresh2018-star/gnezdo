@@ -181,21 +181,21 @@ func create_world() -> void:
 	e.sky = sky
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color("#e6d9c8")
-	e.ambient_light_energy = 0.52
+	e.ambient_light_energy = 0.72
 	e.fog_enabled = true
-	e.fog_density = 0.005
+	e.fog_density = 0.0025
 	e.fog_light_color = Color("#d6c6b5")
 	e.fog_sky_affect = 0.0
 	world.environment = e
 	add_child(world)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-48,-65,0)
-	sun.light_energy = 1.15
+	sun.light_energy = 1.05
 	sun.light_color = Color("#fff1d2")
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 37.0
-	sun.shadow_bias = .10
-	sun.shadow_normal_bias = .65
+	sun.shadow_bias = .20
+	sun.shadow_normal_bias = 1.6
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	add_child(sun)
 	art.setup_world()
@@ -304,11 +304,11 @@ func make_weapon() -> void:
 
 func make_lobby_display() -> void:
 	# The showcase uses the actual saloon interior, then begin_round restores the spawn.
-	player.position=Vector3(-6.90,0.12,2.1)
-	player.rotation.y=PI/2
+	player.position=Vector3(-12.8,0.12,2.7)
+	player.rotation.y=0.0
 	lobby_figure = Node3D.new()
 	camera.add_child(lobby_figure)
-	lobby_figure.position = Vector3(1.30,-1.11,-1.83)
+	lobby_figure.position = Vector3(1.13,-1.23,-1.90)
 	lobby_figure.rotation.y = -0.15
 	var base := CylinderMesh.new()
 	base.top_radius = .44
@@ -601,7 +601,7 @@ func run_self_test() -> void:
 	ok = check(rig_anim != null and rig_anim.has_animation("Ready") and rig_anim.has_animation("Stride"),"rigged character and two animation clips") and ok
 	ok = check(camera.current and player.is_on_floor(),"player camera and ground collision") and ok
 	ok = check(ammo==20 and remaining>0,"round initializes") and ok
-	var open_door:Dictionary=ray_hit(Vector3(-5.4,1.5,-1.6),Vector3(-7.3,1.5,-1.6),player)
+	var open_door:Dictionary=ray_hit(Vector3(-7.1,1.5,-1.6),Vector3(-8.95,1.5,-1.6),player)
 	var closed_wall:Dictionary=ray_hit(Vector3(-5.4,1.5,-8.0),Vector3(-7.3,1.5,-8.0),player)
 	ok = check(open_door.is_empty() and not closed_wall.is_empty(),"saloon doorway and solid storefront collision") and ok
 	var enemy: CharacterBody3D = actors[3]

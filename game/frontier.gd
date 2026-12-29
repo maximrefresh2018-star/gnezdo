@@ -85,7 +85,8 @@ func label(p:Vector3,angle:float,t:String,c:Color,px:=70) -> void:
 	arena.make_sign(n,Vector3.ZERO,t,c,px)
 
 func across(side:int,z:float,id:String,tint:Color,shop:String,open:=false) -> void:
-	var x:float=side*6.2
+	var shift:float=1.65 if open else 0.0
+	var x:float=side*(6.2+shift)
 	var angle:float=-side*90.0
 	piece(id,Vector3(x,0,z),angle,Vector3(1,1.08,1),open)
 	# Geometry behind the facade is real, rather than a painted backdrop.
@@ -96,19 +97,22 @@ func across(side:int,z:float,id:String,tint:Color,shop:String,open:=false) -> vo
 		collision(Vector3(x,4.2,z),Vector3(.34,3.0,3.2))
 	else:
 		collision(Vector3(x,2.75,z),Vector3(.30,5.5,3.2))
-	piece("008",Vector3(side*4.25,-.28,z),angle)
-	piece("014",Vector3(side*4.25,3.25,z),angle)
+	piece("008",Vector3(side*(4.25+shift),-.28,z),angle)
+	var covered:bool=absf(z)<4.0 or int(absf(z)*10)%3!=0
+	if covered:
+		piece("017" if open else "014",Vector3(side*(4.25+shift),3.25,z),angle)
 	# Deep colored boards, turned posts, brackets and fascia.
-	timber(arena,Vector3(side*3.85,3.4,z),Vector3(.18,.22,3.28),TIMBER)
-	for offset in [-1.48,1.48]:
-		var post:=Vector3(side*3.9,1.64,z+offset)
+	if covered:
+		timber(arena,Vector3(side*(3.85+shift),3.4,z),Vector3(.18,.22,3.28),TIMBER)
+	for offset in ([-1.48,1.48] if covered else []):
+		var post:=Vector3(side*(3.9+shift),1.64,z+float(offset))
 		wall(post,Vector3(.19,3.28,.19),TIMBER)
 		timber(arena,post+Vector3(0,1.24,side*.23),Vector3(.14,.66,.16),TIMBER,Vector3(0,0,side*40))
 		timber(arena,post+Vector3(0,-1.34,0),Vector3(.34,.34,.34),TRIM)
 	# Real depth, contrasting painted panels, a custom original sign.
 	timber(arena,Vector3(x-side*.15,3.58,z),Vector3(.16,.66,2.85),tint,Vector3.ZERO,"dark")
 	label(Vector3(x-side*.27,3.58,z),angle,shop,CREAM,64)
-	timber(arena,Vector3(side*9.7,5.55,z),Vector3(7,.22,3.22),TIMBER,Vector3(0,0,side*12),"dark")
+	timber(arena,Vector3(side*(9.7+shift),5.55,z),Vector3(7,.22,3.22),TIMBER,Vector3(0,0,side*12),"dark")
 	if not open:
 		timber(arena,Vector3(side*9.65,2.65,z),Vector3(6.7,5.3,3.16),Color.WHITE if tint.b>tint.r else tint,Vector3.ZERO,"blue" if tint.b>tint.r else "wood")
 
@@ -119,6 +123,7 @@ func light(p:Vector3,energy:float=1.0,range_m:float=5.0) -> void:
 	arena.add_child(l)
 
 func interior(side:int) -> void:
+	var first:int=arena.get_child_count()
 	# Two bays, two entrances, a real room with high ceiling and mezzanine.
 	var x:float=side*10.0
 	wall(Vector3(side*13.8,2.8,0),Vector3(.32,5.6,6.45),GREEN,Vector3.ZERO,"wall",.5)
@@ -169,12 +174,17 @@ func interior(side:int) -> void:
 		var m:=glob.material_override.duplicate() as StandardMaterial3D
 		m.emission_enabled=true;m.emission=Color("#ffaa44");m.emission_energy_multiplier=1.0
 		glob.material_override=m
-	light(chandelier+Vector3(0,-.2,0),1.2,6)
-	light(Vector3(side*11.8,2.2,2.8),.7,4.5)
+	light(chandelier+Vector3(0,-.2,0),1.55,7)
+	light(Vector3(side*11.8,2.2,2.8),1.05,5.5)
+	for i in range(first,arena.get_child_count()):
+		var child:Node3D=arena.get_child(i) as Node3D
+		if child:child.position.x+=side*1.65
+	for z in [-3.35,3.35]:
+		wall(Vector3(side*7.0,2.7,z),Vector3(1.70,5.4,.25),Color("#8b9b9f"),Vector3.ZERO,"blue",.5)
 
 func flags() -> void:
 	var colors:=[Color("#b84736"),Color("#486c8c"),Color("#d6bd89"),Color("#cb8254")]
-	for z in [-10.0,-3.0,5.0,11.0]:
+	for z in [-10.0,-1.0,8.0]:
 		var pts:=PackedVector3Array()
 		for i in range(15):
 			var x:float=-5.25+float(i)*.75
@@ -193,10 +203,40 @@ func flags() -> void:
 			n.material_override.cull_mode=BaseMaterial3D.CULL_DISABLED
 			arena.add_child(n)
 
+func wagon(p:Vector3,angle:float) -> void:
+	var n:=Node3D.new();arena.add_child(n);n.position=p;n.rotation_degrees.y=angle
+	timber(n,Vector3(0,.82,0),Vector3(1.48,.20,2.4),Color("#946147"))
+	for s in [-1,1]:
+		timber(n,Vector3(s*.64,1.07,0),Vector3(.12,.54,2.43),Color("#8f4a36"))
+		for z in [-.94,.94]:
+			var wheel:=piece("053",p+Basis(Vector3.UP,deg_to_rad(angle))*Vector3(s*.83,.0,z),angle+90,Vector3(.74,.74,.74))
+			wheel.position.y=p.y
+	for z in [-1.17,1.17]:
+		timber(n,Vector3(0,1.06,z),Vector3(1.38,.55,.13),Color("#9a5945"))
+	for z in [-.94,0.0,.94]:
+		for i in range(12):
+			var a:float=PI*float(i)/11.0
+			var c:=Vector3(cos(a)*.74,1.32+sin(a)*.88,z)
+			timber(n,c,Vector3(.13,.13,.11),TRIM)
+	# Curved cloth canopy with warm aged cream panels.
+	var st:=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in range(12):
+		var a:float=PI*float(i)/12.0;var b:float=PI*float(i+1)/12.0
+		var v1:=Vector3(cos(a)*.76,1.34+sin(a)*.89,-1.16)
+		var v2:=Vector3(cos(b)*.76,1.34+sin(b)*.89,-1.16)
+		var v3:=Vector3(v2.x,v2.y,1.16);var v4:=Vector3(v1.x,v1.y,1.16)
+		for v in [v1,v2,v3,v1,v3,v4]:st.add_vertex(v)
+	st.generate_normals()
+	var canvas:=MeshInstance3D.new();canvas.mesh=st.commit();n.add_child(canvas)
+	paint(canvas,"wall",Color("#cfbf9e"),.43,.17)
+	canvas.material_override=canvas.material_override.duplicate()
+	canvas.material_override.cull_mode=BaseMaterial3D.CULL_DISABLED
+	collision(p+Vector3(0,1.1,0),Vector3(1.7,2.2,2.5),Vector3(0,angle,0))
+
 func setup_world() -> void:
 	prepare()
 	var floor_body:StaticBody3D=arena.solid(Vector3(0,-.24,0),Vector3(36,.48,34),Color("#ca9c64"))
-	paint(mesh_on(floor_body),"sand",Color("#f1c697"),.31,.45)
+	paint(mesh_on(floor_body),"sand",Color("#eac89d"),.23,.20)
 	for x in [-17.8,17.8]:
 		wall(Vector3(x,2.1,0),Vector3(.45,4.2,34),Color("#a69779"))
 	for z in [-16.8,16.8]:
@@ -225,8 +265,10 @@ func setup_world() -> void:
 	# Centre of the arena retains a clean traversable route with environmental cover.
 	piece("060",Vector3(-3.1,0,0),15,Vector3(.9,.9,.9))
 	collision(Vector3(-3.1,.60,0),Vector3(1.65,1.2,1.65))
-	piece("043",Vector3(3.2,0,0),90)
-	collision(Vector3(3.2,.42,0),Vector3(.8,.84,2.1))
+	wagon(Vector3(4.0,0,0.0),-12.0)
+	piece("047",Vector3(-5.4,0,2.2),90)
+	piece("043",Vector3(-4.7,0,-2.5),90)
+	collision(Vector3(-4.7,.42,-2.5),Vector3(.8,.84,2.1))
 	for p in [Vector3(-3,.5,-5),Vector3(3,.5,5),Vector3(-3,.5,4),Vector3(3,.5,-4)]:
 		var b:StaticBody3D=arena.solid(p,Vector3(1.25,1.0,1.15),TRIM)
 		crate(b,Vector3(1.25,1.0,1.15))

@@ -86,7 +86,7 @@ for s in [-1,1]:
         rounded('Utility pocket',(s*(.045+j*.072),-.151,1.16),(.066,.080,.13),tan,'spine_02',.014)
         rounded('Pocket flap',(s*(.045+j*.072),-.196,1.2),(.071,.014,.032),trim,'spine_02',.005)
     side='l' if s>0 else 'r'
-    ellipsoid('Shoulder protection',(s*.273,.064,1.482),(.16,.18,.17),team,'upperarm_'+side)
+    ellipsoid('Shoulder protection',(s*.273,.064,1.482),(.13,.14,.12),armor,'upperarm_'+side)
     rounded('Arm cuff',(s*.454,.068,1.46),(.04,.125,.133),trim,'upperarm_'+side,.012)
     ellipsoid('Elbow protection',(s*.463,.127,1.45),(.16,.082,.14),armor,'lowerarm_'+side)
     rounded('Forearm protective shell',(s*.585,-.007,1.49),(.13,.04,.075),armor,'lowerarm_'+side,.022)
@@ -112,8 +112,8 @@ rounded('Pack center panel',(0,.302,1.32),(.161,.035,.23),team,'spine_03',.02)
 for z in [1.24,1.38]:
     rounded('Pack strap',(0,.324,z),(.23,.021,.036),tan,'spine_03',.008)
 # Helmet, exposed realistic face with original textures
-ellipsoid('Rounded helmet crown',(0,.026,1.781),(.265,.272,.19),team,'Head')
-ellipsoid('Helmet rear shell',(0,.100,1.69),(.25,.15,.19),team,'Head')
+ellipsoid('Rounded helmet crown',(0,.026,1.781),(.252,.247,.155),armor,'Head')
+ellipsoid('Helmet rear shell',(0,.100,1.69),(.238,.135,.155),armor,'Head')
 rounded('Helmet brim',(0,-.099,1.754),(.215,.083,.022),armor,'Head',.014)
 for s in [-1,1]:
     ellipsoid('Earpiece',(s*.129,.031,1.69),(.052,.126,.136),armor,'Head')
