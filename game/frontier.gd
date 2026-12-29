@@ -267,20 +267,16 @@ func plaza_asset(id: String,pos: Vector3,angle: float,scale_: float) -> Node3D:
 				# Grounded western art direction: replace the source kit's pastel
 				# palette with aged timber and weathered paints.
 				if "facade_boards" in name_:
-					own.albedo_texture=load("res://assets/frontier_blue.jpg" if id=="saloon" or id=="western-hotel" else "res://assets/frontier_wood.jpg")
-					own.albedo_color=Color("#b3b0a1") if id=="saloon" else (Color("#b2a1a0") if id=="western-hotel" else Color("#be9a6f"))
-					own.uv1_triplanar=true
-					own.uv1_world_triplanar=true
-					own.uv1_scale=Vector3.ONE*.62
-					own.normal_enabled=true
-					own.normal_texture=load("res://assets/frontier_wood_n.jpg")
-					own.normal_scale=.45
+					# UV-native, single shared texture shader rather than triplanar
+					# with separate normal/roughness variants (slow on mobile).
+					var tex_name: String = "aged_teal" if id=="saloon" else ("aged_blue" if id=="western-hotel" else "aged_wood")
+					own.albedo_texture=load("res://assets/"+tex_name+".jpg")
+					own.albedo_color=Color.WHITE
+					own.uv1_triplanar=false
+					own.normal_enabled=false
 				elif "trim" in name_ or "reveal" in name_:
-					own.albedo_color=Color("#9a7958")
-					own.albedo_texture=load("res://assets/frontier_wood.jpg")
-					own.uv1_triplanar=true
-					own.uv1_world_triplanar=true
-					own.uv1_scale=Vector3.ONE*.85
+					own.albedo_color=Color("#927657")
+					own.uv1_triplanar=false
 				elif "side_boards" in name_:
 					own.albedo_color=Color("#b49b80")
 				elif "glass" in name_:

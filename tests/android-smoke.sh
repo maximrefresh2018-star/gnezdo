@@ -5,7 +5,9 @@ APK="${1:-build/arena-fps-debug.apk}"
 PKG=com.arenafps.harborshift
 mkdir -p build/evidence
 adb shell getprop ro.kernel.qemu | tr -d '\r' | grep -qx 1
-adb shell wm size 720x1280
+adb shell wm size 540x960
+# Disable Android first-run fullscreen tutorial, but do not suppress ANR or crashes.
+adb shell settings put secure immersive_mode_confirmations confirmed
 adb logcat -c
 adb install --no-streaming -r "$APK"
 adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1
@@ -65,6 +67,6 @@ adb logcat -d > build/evidence/logcat.txt
 grep -q 'ARENA_AIM_CHANGED true' build/evidence/logcat.txt
 grep -q 'ARENA_WEAPON_SLOT 1' build/evidence/logcat.txt
 # Check game/runtime errors (not unrelated emulator/system app messages).
-if grep -E 'godot.*(SCRIPT ERROR|Parse Error|Failed to load script|Program linking failed)' build/evidence/logcat.txt; then exit 1; fi
+if grep -E 'ANR in com\.arenafps\.harborshift|godot.*(SCRIPT ERROR|Parse Error|Failed to load script|Program linking failed)' build/evidence/logcat.txt; then exit 1; fi
 echo 'ARENA_ANDROID_SMOKE PASS'
 
