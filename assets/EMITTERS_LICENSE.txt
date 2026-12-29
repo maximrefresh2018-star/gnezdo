@@ -1,0 +1,7 @@
+Arena: original fictional energy emitters
+
+emitter_carbine.glb, emitter_close.glb, emitter_precision.glb, emitter_support.glb
+Original decorative game-space mesh designs and generated material maps, created for the Arena project. No third-party model or texture was incorporated into these files. All geometry is purely decorative and nonfunctional. No protected Guns of Boom assets were used.
+
+Reproducible source: tools/build_emitters.py. Uses Blender and NumPy (not packaged in the game).
+Generated files are project artwork. Preview renders include existing view_arms.glb only for placement reference; it is not embedded in any emitter file.

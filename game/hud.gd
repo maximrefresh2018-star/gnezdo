@@ -40,14 +40,14 @@ func _draw() -> void:
 		label_at("СЕТЬ НЕ ТРЕБУЕТСЯ",Vector2(56,199),18,DIM)
 		draw_line(Vector2(56,220),Vector2(s.x*.39,220),Color(.34,.55,.59,.65),2)
 		label_at("ЗАХВАТ ТОЧКИ",Vector2(56,263),24)
-		label_at("3 × 3   •   БОТЫ",Vector2(56,299),21,DIM)
+		label_at("4 × 4   •   БОТЫ",Vector2(56,299),21,DIM)
 		if arena.finished:
 			var title := "ПОБЕДА" if arena.score[0]>arena.score[1] else ("НИЧЬЯ" if arena.score[0]==arena.score[1] else "ПОРАЖЕНИЕ")
 			label_at(title+"   "+str(arena.score[0])+" : "+str(arena.score[1]),Vector2(56,355),29)
 		card(Rect2(56,s.y*.62, s.x*.34,76),Color("#137f96"),14)
 		label_at("СЫГРАТЬ ЕЩЁ" if arena.finished else "НАЧАТЬ МАТЧ",Vector2(82,s.y*.62+49),30)
 		label_at("Коснись экрана для старта",Vector2(56,s.y*.62+117),18,DIM)
-		label_at("OFFLINE BUILD  /  v0.5.4",Vector2(56,s.y-33),15,DIM)
+		label_at("OFFLINE BUILD  /  v0.6.0",Vector2(56,s.y-33),15,DIM)
 		# location and mode tag
 		card(Rect2(s.x-310,24,280,56),BG)
 		label_at("ОПЕРАТИВНИК  /  07",Vector2(s.x-285,59),19,LIGHT)
@@ -67,7 +67,9 @@ func _draw() -> void:
 	draw_rect(Rect2(mid.x-161,48,82*clampf(float(arena.score[0])/float(arena.HILL_LIMIT if arena.objective_mode else arena.SCORE_LIMIT),0,1),3),LIGHT)
 	draw_rect(Rect2(mid.x+79,48,82*clampf(float(arena.score[1])/float(arena.HILL_LIMIT if arena.objective_mode else arena.SCORE_LIMIT),0,1),3),LIGHT)
 	label_at("COPPER CROSSING",Vector2(27,35),19,LIGHT)
-	label_at("КОНТРОЛЬ ТОЧКИ / 3×3",Vector2(27,59),13,DIM)
+	label_at("КОНТРОЛЬ ТОЧКИ / 4×4",Vector2(27,59),13,DIM)
+	label_at("%d FPS" % int(arena.fps),Vector2(27,82),16,BLUE if arena.fps>=55 else ORANGE)
+	label_at(arena.WEAPON_NAMES[arena.weapon_slot],Vector2(mid.x+73,s.y-104),13,DIM)
 	if arena.objective_mode:
 		var color: Color = arena.capture_color()
 		var status := "СПОРНАЯ ТОЧКА" if arena.capture_contested else ("УДЕРЖИВАЙТЕ" if arena.capture_owner==0 else "ЗАХВАТИТЕ")

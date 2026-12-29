@@ -23,7 +23,7 @@ for i in {1..60}; do
   if grep -q 'ARENA_LOBBY_RENDERED' build/evidence/logcat.txt; then break; fi
   sleep 2
 done
-grep -q 'ARENA_SCENE_READY actors=6' build/evidence/logcat.txt
+grep -q 'ARENA_SCENE_READY actors=8' build/evidence/logcat.txt
 grep -q 'FRONTIER_WORLD_READY' build/evidence/logcat.txt
 grep -q 'ARENA_LOBBY_RENDERED' build/evidence/logcat.txt
 echo 'Lobby rendered; waiting for splash/transition to settle'
@@ -50,6 +50,10 @@ grep -q 'ARENA_MATCH_STARTED' build/evidence/logcat.txt
 echo 'Match started on Android'
 sleep 4
 adb exec-out screencap -p > build/evidence/match-before.png
+# Advance from the much larger map's spawn toward the real central plaza.
+adb shell input swipe "$((W*11/100))" "$((H*75/100))" "$((W*11/100))" "$((H*50/100))" 4500
+sleep 2
+adb exec-out screencap -p > build/evidence/central-approach.png
 adb shell input swipe "$((W*11/100))" "$((H*75/100))" "$((W*11/100))" "$((H*51/100))" 1500
 adb shell input swipe "$((W*68/100))" "$((H*50/100))" "$((W*78/100))" "$((H*48/100))" 500
 # Verify actual Android touch controls for aiming and switching emitter slot.
@@ -68,5 +72,6 @@ grep -q 'ARENA_AIM_CHANGED true' build/evidence/logcat.txt
 grep -q 'ARENA_WEAPON_SLOT 1' build/evidence/logcat.txt
 # Check game/runtime errors (not unrelated emulator/system app messages).
 if grep -E 'ANR in com\.arenafps\.harborshift|godot.*(SCRIPT ERROR|Parse Error|Failed to load script|Program linking failed)' build/evidence/logcat.txt; then exit 1; fi
+grep 'ARENA_PROFILE fps=' build/evidence/logcat.txt > build/evidence/frame-profile.txt
 echo 'ARENA_ANDROID_SMOKE PASS'
 
