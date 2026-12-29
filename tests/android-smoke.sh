@@ -9,6 +9,13 @@ adb shell wm size 540x960
 adb logcat -c
 adb install --no-streaming -r "$APK"
 adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1
+# A transient cold-launch Activity recreation can end before engine startup.
+# Retry at most once only if no engine scene was started and no app process exists.
+sleep 8
+adb logcat -d > build/evidence/logcat.txt
+if ! grep -q 'ARENA_SCENE_READY' build/evidence/logcat.txt && ! adb shell pidof "$PKG" >/dev/null; then
+  adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1
+fi
 for i in {1..60}; do
   adb logcat -d > build/evidence/logcat.txt
   if grep -q 'ARENA_LOBBY_RENDERED' build/evidence/logcat.txt; then break; fi
@@ -43,9 +50,16 @@ sleep 4
 adb exec-out screencap -p > build/evidence/match-before.png
 adb shell input swipe "$((W*11/100))" "$((H*75/100))" "$((W*11/100))" "$((H*51/100))" 1500
 adb shell input swipe "$((W*68/100))" "$((H*50/100))" "$((W*78/100))" "$((H*48/100))" 500
+# Verify actual Android touch controls for aiming and switching emitter slot.
+adb shell input tap "$((W*1180/1280))" "$((H*460/720))"
+sleep 2
+adb shell input tap "$((W*1050/1280))" "$((H*475/720))"
+sleep 2
 adb exec-out screencap -p > build/evidence/match-after.png
 adb shell pidof "$PKG"
 adb logcat -d > build/evidence/logcat.txt
+grep -q 'ARENA_AIM_CHANGED true' build/evidence/logcat.txt
+grep -q 'ARENA_WEAPON_SLOT 1' build/evidence/logcat.txt
 # Check game/runtime errors (not unrelated emulator/system app messages).
 if grep -E 'godot.*(SCRIPT ERROR|Parse Error|Failed to load script|Program linking failed)' build/evidence/logcat.txt; then exit 1; fi
 echo 'ARENA_ANDROID_SMOKE PASS'

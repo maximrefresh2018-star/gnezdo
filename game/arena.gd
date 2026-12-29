@@ -7,7 +7,11 @@ const NAVY := Color("#203442")
 const METAL := Color("#52636a")
 const SPOTS_A := [Vector3(-2.6,0.12,12), Vector3(0,0.12,13), Vector3(2.6,0.12,12)]
 const SPOTS_B := [Vector3(-2.6,0.12,-12), Vector3(0,0.12,-13), Vector3(2.6,0.12,-12)]
-const ROUND_TIME := 120.0
+const ROUND_TIME := 300.0
+const HILL_LIMIT := 150
+const HILL_RADIUS := 3.5
+const HILL_POS := Vector3.ZERO
+const MAX_ARMOR := 50.0
 const SCORE_LIMIT := 15
 var actors: Array = []
 var art: RefCounted
@@ -38,6 +42,29 @@ var fire_id := -1
 var auto_fire := true
 var rng := RandomNumberGenerator.new()
 var self_test := false
+var objective_mode := true
+var capture_owner := -1
+var capture_progress := 0.0
+var capture_contested := false
+var capture_tick := 0.0
+var capture_ring: MeshInstance3D
+var capture_sign: Label3D
+var capture_mat: StandardMaterial3D
+var aim_down := false
+var medkits := 3
+var med_time := 0.0
+var med_cooldown := 0.0
+var hit_number := 0
+var hit_number_time := 0.0
+var feed := ""
+var feed_time := 0.0
+var weapon_slot := 0
+var reserve := 100
+var ammo_slots := [20, 6]
+var reserve_slots := [100, 30]
+var weapon_model: Node3D
+var secondary_model: Node3D
+
 var nav_points := [Vector3(-12,0,9),Vector3(-12,0,-9),Vector3(12,0,9),Vector3(12,0,-9),Vector3(0,0,7),Vector3(0,0,-7)]
 
 func _ready() -> void:
@@ -46,6 +73,7 @@ func _ready() -> void:
 	self_test = "--self-test" in OS.get_cmdline_user_args()
 	create_world()
 	art.batch_static_geometry()
+	make_objective()
 	player = make_actor(0, true, SPOTS_A[1])
 	make_actor(0, false, SPOTS_A[0])
 	make_actor(0, false, SPOTS_A[2])
@@ -57,6 +85,7 @@ func _ready() -> void:
 	if DisplayServer.get_name() != "headless":
 		call_deferred("report_lobby_rendered")
 	if self_test:
+		objective_mode = false
 		auto_fire = false
 		begin_round()
 		call_deferred("run_self_test")
@@ -181,7 +210,7 @@ func create_world() -> void:
 	e.sky = sky
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color("#e6d9c8")
-	e.ambient_light_energy = 0.72
+	e.ambient_light_energy = 0.88
 	e.fog_enabled = true
 	e.fog_density = 0.0025
 	e.fog_light_color = Color("#d6c6b5")
@@ -193,12 +222,76 @@ func create_world() -> void:
 	sun.light_energy = 1.05
 	sun.light_color = Color("#fff1d2")
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 37.0
-	sun.shadow_bias = .20
-	sun.shadow_normal_bias = 1.6
+	sun.directional_shadow_max_distance = 28.0
+	sun.shadow_bias = .12
+	sun.shadow_normal_bias = 1.1
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	add_child(sun)
 	art.setup_world()
+
+func make_objective() -> void:
+	var torus := TorusMesh.new()
+	torus.inner_radius = HILL_RADIUS-.065
+	torus.outer_radius = HILL_RADIUS+.065
+	torus.rings = 64
+	torus.ring_segments = 8
+	capture_ring = mesh(self,torus,HILL_POS+Vector3.UP*.045,PALE)
+	capture_mat = StandardMaterial3D.new()
+	capture_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	capture_mat.albedo_color = PALE
+	capture_ring.material_override = capture_mat
+	capture_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	capture_sign = Label3D.new()
+	capture_sign.text = "◆ A"
+	capture_sign.font_size = 56
+	capture_sign.outline_size = 10
+	capture_sign.pixel_size = .006
+	capture_sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	capture_sign.no_depth_test = true
+	add_child(capture_sign)
+	capture_sign.position = HILL_POS+Vector3.UP*2.7
+	capture_ring.hide()
+	capture_sign.hide()
+
+func capture_color() -> Color:
+	if capture_contested: return Color("#f5cf77")
+	if capture_owner == 0: return BLUE
+	if capture_owner == 1: return ORANGE
+	if absf(capture_progress) > .02:
+		return PALE.lerp(BLUE if capture_progress>0 else ORANGE,absf(capture_progress))
+	return PALE
+
+func update_objective(delta: float) -> void:
+	var count := [0,0]
+	var owner_before := capture_owner
+	for a in actors:
+		var offset: Vector3 = a.position-HILL_POS
+		if alive(a) and absf(offset.y)<1.5 and Vector2(offset.x,offset.z).length()<=HILL_RADIUS:
+			count[int(a.get_meta("team"))] += 1
+	capture_contested = count[0]>0 and count[1]>0
+	if not capture_contested and count[0]+count[1]>0:
+		var side := 0 if count[0]>0 else 1
+		var goal := 1.0 if side==0 else -1.0
+		capture_progress = move_toward(capture_progress,goal,delta*.48)
+		if (capture_owner==0 and capture_progress<=0) or (capture_owner==1 and capture_progress>=0):
+			capture_owner=-1
+			capture_tick=0
+		if is_equal_approx(capture_progress,goal) and capture_owner!=side:
+			capture_owner=side
+			score[side]+=5
+			print("ARENA_CAPTURED team=",side)
+			capture_tick=0
+			feed = "ТОЧКА ЗАХВАЧЕНА" if side==0 else "ТОЧКА ПОТЕРЯНА"
+			feed_time=2.2
+	if capture_owner>=0 and capture_owner==owner_before and not capture_contested and count[1-capture_owner]==0:
+		capture_tick+=delta
+		if capture_tick>=1.0:
+			capture_tick-=1.0
+			score[capture_owner]+=1
+	capture_mat.albedo_color=capture_color()
+	capture_sign.modulate=capture_color()
+	if max(score[0],score[1])>=HILL_LIMIT:
+		finish_round()
 
 func make_actor(team: int, is_player: bool, pos: Vector3) -> CharacterBody3D:
 	var a := CharacterBody3D.new()
@@ -207,6 +300,8 @@ func make_actor(team: int, is_player: bool, pos: Vector3) -> CharacterBody3D:
 	a.floor_snap_length = 0.25
 	a.set_meta("team",team)
 	a.set_meta("health",100.0)
+	a.set_meta("armor",MAX_ARMOR)
+	a.set_meta("lane",actors.size()%3-1)
 	a.set_meta("home",pos)
 	a.set_meta("delay",rng.randf_range(0.4,1.2))
 	a.set_meta("respawn",0.0)
@@ -254,9 +349,9 @@ func make_fighter(a: CharacterBody3D, team: int) -> void:
 				if "TEAM_" in name_key:
 					own.albedo_color=team_color
 				elif "Uniform" in name_key:
-					own.albedo_color=[Color("#405b68"),Color("#7e654b"),Color("#394147")][variant]
+					own.albedo_color=[Color("#356c93"),Color("#8d7450"),Color("#46565b")][variant]
 				elif "Ripstop" in name_key:
-					own.albedo_color=[Color("#434c57"),Color("#817456"),Color("#3c403a")][variant]
+					own.albedo_color=[Color("#435267"),Color("#7b6c56"),Color("#435348")][variant]
 				elif "Ballistic" in name_key:
 					own.albedo_color=[Color("#77756b"),Color("#67615b"),Color("#2a3338")][variant]
 				m.set_surface_override_material(surf,own)
@@ -272,6 +367,7 @@ func make_fighter(a: CharacterBody3D, team: int) -> void:
 	emitter.position = Vector3(0,1.29,-.30)
 	emitter.scale = Vector3(.65,.65,.65)
 	var tag := Label3D.new()
+	tag.name="TeamTag"
 	tag.text = ("СОЮЗНИК" if team==0 else "ПРОТИВНИК") + "\n◆"
 	tag.font_size=28
 	tag.outline_size=5
@@ -287,9 +383,23 @@ func make_weapon() -> void:
 	gun.position = Vector3(0.41,-0.43,-0.64)
 	var emitter := (load("res://assets/pulse_emitter.glb") as PackedScene).instantiate() as Node3D
 	gun.add_child(emitter)
+	weapon_model = emitter
 	emitter.rotation.y = PI
 	emitter.position = Vector3(0,0,-.08)
 	emitter.scale = Vector3(.88,.88,.88)
+	secondary_model=emitter.duplicate() as Node3D
+	gun.add_child(secondary_model)
+	secondary_model.scale=Vector3(1.09,.92,.72)
+	for part in secondary_model.find_children("*","MeshInstance3D",true,false):
+		var mi:=part as MeshInstance3D
+		for surface in range(mi.mesh.get_surface_count()):
+			var mat:=mi.mesh.surface_get_material(surface)
+			if mat is StandardMaterial3D:
+				var own:=mat.duplicate() as StandardMaterial3D
+				if "Amber" in mat.resource_name: own.albedo_color=Color("#bb7645")
+				elif "indicator" in mat.resource_name: own.albedo_color=Color("#53d7ed")
+				mi.set_surface_override_material(surface,own)
+	secondary_model.hide()
 	var arms := (load("res://assets/view_arms.glb") as PackedScene).instantiate() as Node3D
 	gun.add_child(arms)
 	arms.rotation.y = PI
@@ -347,6 +457,16 @@ func make_hud() -> void:
 func begin_round() -> void:
 	score = [0,0]
 	remaining = ROUND_TIME
+	capture_owner=-1
+	capture_progress=0
+	capture_contested=false
+	capture_tick=0
+	capture_ring.visible=objective_mode
+	capture_sign.visible=objective_mode
+	feed_time=0
+	medkits=3
+	med_time=0
+	med_cooldown=0
 	active = true
 	finished = false
 	lobby_figure.hide()
@@ -365,8 +485,16 @@ func reset_actor(a: CharacterBody3D) -> void:
 	a.visible = true
 	a.collision_layer = 2
 	a.set_meta("health",100.0)
+	a.set_meta("armor",MAX_ARMOR if objective_mode else 0.0)
 	a.set_meta("respawn",0.0)
 	if a == player:
+		weapon_slot=0
+		ammo_slots=[20,6]
+		reserve_slots=[100,30]
+		reserve=100
+		aim_down=false
+		weapon_model.show()
+		secondary_model.hide()
 		ammo = 20
 		reload_left = 0.0
 		fire_left = 0.0
@@ -381,22 +509,30 @@ func alive(a: CharacterBody3D) -> bool:
 func damage(target: CharacterBody3D, amount: float, source_team: int) -> void:
 	if not active or not alive(target) or int(target.get_meta("team")) == source_team:
 		return
-	var health := maxf(0,float(target.get_meta("health"))-amount)
+	var armor := float(target.get_meta("armor",0.0))
+	var absorbed := minf(armor,amount)
+	target.set_meta("armor",armor-absorbed)
+	var health := maxf(0,float(target.get_meta("health"))-(amount-absorbed))
 	target.set_meta("health",health)
 	if target == player:
 		hit_flash = 0.17
 	if health <= 0.0:
-		score[source_team] += 1
+		score[source_team] += 3 if objective_mode else 1
+		feed = "СИНИЕ +3" if source_team==0 else "ОРАНЖЕВЫЕ +3"
+		feed_time=1.6
 		target.set_meta("respawn",2.5)
+		if target==player: med_time=0
 		target.collision_layer = 0
 		if target != player:
 			target.visible = false
-		if score[source_team] >= SCORE_LIMIT:
+		if score[source_team] >= (HILL_LIMIT if objective_mode else SCORE_LIMIT):
 			finish_round()
 
 func finish_round() -> void:
 	active = false
 	finished = true
+	capture_ring.hide()
+	capture_sign.hide()
 	lobby_figure.show()
 	gun.hide()
 	move_id = -1
@@ -409,9 +545,34 @@ func ray_hit(from: Vector3, to: Vector3, source: CharacterBody3D) -> Dictionary:
 	var q := PhysicsRayQueryParameters3D.create(from,to,3,[source.get_rid()])
 	return get_world_3d().direct_space_state.intersect_ray(q)
 
+func magazine_size() -> int:
+	return 20 if weapon_slot==0 else 6
+
+func switch_weapon() -> void:
+	if not active or not alive(player): return
+	ammo_slots[weapon_slot]=ammo
+	reserve_slots[weapon_slot]=reserve
+	weapon_slot=1-weapon_slot
+	print("ARENA_WEAPON_SLOT ",weapon_slot)
+	ammo=ammo_slots[weapon_slot]
+	reserve=reserve_slots[weapon_slot]
+	reload_left=0
+	gun.rotation.z=0
+	aim_down=false
+	fire_left=.24
+	weapon_model.visible=weapon_slot==0
+	secondary_model.visible=weapon_slot==1
+	if ammo==0: reload_weapon()
+
+func use_medkit() -> void:
+	if active and alive(player) and medkits>0 and med_cooldown<=0 and float(player.get_meta("health"))<100:
+		medkits-=1
+		med_time=2.0
+		med_cooldown=5.0
+
 func reload_weapon() -> void:
-	if reload_left <= 0.0 and ammo < 20:
-		reload_left = 1.05
+	if reload_left <= 0.0 and ammo < magazine_size() and reserve>0:
+		reload_left = 1.05 if weapon_slot==0 else 1.4
 
 func shoot(force := false) -> bool:
 	if not active or not alive(player) or fire_left > 0.0 or reload_left > 0.0:
@@ -426,10 +587,13 @@ func shoot(force := false) -> bool:
 		reload_weapon()
 		return false
 	ammo -= 1
-	fire_left = 0.18
+	fire_left = 0.18 if weapon_slot==0 else .7
 	fire_flash = 0.065
 	if enemy:
-		damage(target,25.0,0)
+		var amount := 25.0 if weapon_slot==0 else 45.0
+		hit_number=int(amount)
+		hit_number_time=.48
+		damage(target,amount,0)
 	if ammo == 0:
 		reload_weapon()
 	return true
@@ -459,18 +623,27 @@ func bot_tick(a: CharacterBody3D,delta: float) -> void:
 	var to := enemy.global_position+Vector3.UP*1.2
 	var hit := ray_hit(from,to,a)
 	var seen: bool = hit.get("collider") == enemy
-	if not seen or d.length()>7.0:
+	var hill_offset: Vector3 = HILL_POS-a.position
+	hill_offset.y=0
+	var going_to_hill: bool = objective_mode and hill_offset.length()>HILL_RADIUS-0.8
+	if going_to_hill or not seen or d.length()>7.0:
 		var preferred := direction
-		var obstacle := ray_hit(from,from+preferred*2.0,a)
+		if going_to_hill:
+			var lane: float = float(a.get_meta("lane"))
+			var waypoint := HILL_POS+Vector3(lane*1.35,0,0)
+			preferred=(waypoint-a.position).slide(Vector3.UP).normalized()
+		var walk_from := a.global_position+Vector3.UP*.48
+		var obstacle := ray_hit(walk_from,walk_from+preferred*1.7,a)
 		if not obstacle.is_empty() and obstacle.get("collider") is StaticBody3D:
-			var left := direction.rotated(Vector3.UP,PI/2)
+			var left := preferred.rotated(Vector3.UP,PI/2)
 			var right := -left
-			preferred = left if ray_hit(from,from+left*3.0,a).is_empty() else right
+			preferred = left if ray_hit(walk_from,walk_from+left*2.0,a).is_empty() else right
 		a.velocity.x = preferred.x*2.6
 		a.velocity.z = preferred.z*2.6
 	else:
-		a.velocity.x = 0.0
-		a.velocity.z = 0.0
+		var strafe: Vector3 = direction.rotated(Vector3.UP,PI/2)*cos(remaining*1.1+float(a.get_meta("lane"))*2.0)*1.25
+		a.velocity.x = strafe.x
+		a.velocity.z = strafe.z
 	a.velocity.y = maxf(a.velocity.y-9.8*delta,-12.0)
 	a.move_and_slide()
 	var delay := float(a.get_meta("delay"))-delta
@@ -478,6 +651,8 @@ func bot_tick(a: CharacterBody3D,delta: float) -> void:
 		damage(enemy,11.0,int(a.get_meta("team")))
 		delay = rng.randf_range(0.65,1.25)
 	a.set_meta("delay",delay)
+	var tag := a.get_node("TeamTag") as Label3D
+	tag.text = ("%s\n%d / %d" % ["СОЮЗНИК" if int(a.get_meta("team"))==0 else "ПРОТИВНИК",int(a.get_meta("health")),int(a.get_meta("armor"))])
 	var model := a.get_node("Fighter") as Node3D
 	var animator := model.get_meta("animator",null) as AnimationPlayer
 	if animator:
@@ -488,6 +663,14 @@ func bot_tick(a: CharacterBody3D,delta: float) -> void:
 func _physics_process(delta: float) -> void:
 	if not active:
 		return
+	hit_number_time=maxf(0,hit_number_time-delta)
+	feed_time=maxf(0,feed_time-delta)
+	med_cooldown=maxf(0,med_cooldown-delta)
+	if med_time>0 and alive(player):
+		med_time=maxf(0,med_time-delta)
+		player.set_meta("health",minf(100,float(player.get_meta("health"))+25*delta))
+	camera.fov=lerpf(camera.fov,53.0 if aim_down else 74.0,minf(delta*12,1))
+	gun.position.x=lerpf(gun.position.x,.02 if aim_down else .41,minf(delta*12,1))
 	remaining -= delta
 	if remaining <= 0:
 		remaining = 0
@@ -500,12 +683,14 @@ func _physics_process(delta: float) -> void:
 	gun.position.z = lerpf(gun.position.z,-0.57 if fire_flash>0 else -0.64,delta*20)
 	var speed:float=Vector2(player.velocity.x,player.velocity.z).length()
 	var bob:float=sin(remaining*14.0)*.016*minf(speed/5.0,1.0)
-	gun.position.y=lerpf(gun.position.y,-.43+bob,delta*12)
+	gun.position.y=lerpf(gun.position.y,(-.31 if aim_down else -.43)+bob,delta*12)
 	if reload_left > 0:
 		reload_left -= delta
 		gun.rotation.z = sin(clampf(reload_left,0,1)*PI)*0.48
 		if reload_left <= 0:
-			ammo = 20
+			var added := mini(magazine_size()-ammo,reserve)
+			ammo += added
+			reserve -= added
 			gun.rotation.z = 0
 	for a in actors:
 		if not alive(a):
@@ -521,18 +706,21 @@ func _physics_process(delta: float) -> void:
 			else:
 				input = Vector2(float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W))).limit_length()
 			var move: Vector3 = a.basis*Vector3(input.x,0,input.y)
-			a.velocity.x = move.x*5.0
-			a.velocity.z = move.z*5.0
+			a.velocity.x = move.x*(3.25 if aim_down else 5.0)
+			a.velocity.z = move.z*(3.25 if aim_down else 5.0)
 			a.velocity.y = maxf(a.velocity.y-9.8*delta,-12.0)
 			a.move_and_slide()
 			if trigger or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or auto_fire:
 				shoot(trigger or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
 		else:
 			bot_tick(a,delta)
+	if active and objective_mode:
+		update_objective(delta)
 
 func aim_motion(motion: Vector2) -> void:
-	yaw -= motion.x*0.0030
-	pitch = clampf(pitch-motion.y*0.0030,-1.32,1.32)
+	var sensitivity := .0018 if aim_down else .003
+	yaw -= motion.x*sensitivity
+	pitch = clampf(pitch-motion.y*sensitivity,-1.32,1.32)
 	player.rotation.y = yaw
 	camera.rotation.x = pitch
 
@@ -542,6 +730,9 @@ func _input(event: InputEvent) -> void:
 			begin_round()
 		if event.keycode == KEY_R:
 			reload_weapon()
+		if event.keycode == KEY_Q: switch_weapon()
+		if event.keycode == KEY_E: use_medkit()
+		if event.keycode == KEY_F: aim_down=not aim_down
 		if event.keycode == KEY_ESCAPE:
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if event is InputEventMouseMotion and active and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -562,7 +753,17 @@ func _input(event: InputEvent) -> void:
 			if p.distance_to(Vector2(s.x-230,s.y-85))<48:
 				reload_weapon()
 				return
-			if p.y<s.y*0.5 and p.x>s.x-180:
+			if p.distance_to(Vector2(s.x-100,s.y-260))<48:
+				aim_down=not aim_down
+				print("ARENA_AIM_CHANGED ",aim_down)
+				return
+			if p.distance_to(Vector2(s.x-230,s.y-245))<45:
+				switch_weapon()
+				return
+			if p.distance_to(Vector2(s.x-100,150))<46:
+				use_medkit()
+				return
+			if p.y<80 and p.x>s.x-180:
 				auto_fire = not auto_fire
 				return
 			if p.x<s.x*0.42 and move_id < 0:
@@ -621,6 +822,33 @@ func run_self_test() -> void:
 	ok = check(finished and not active,"round completes at score limit") and ok
 	begin_round()
 	ok = check(active and score==[0,0],"restart resets state") and ok
+	objective_mode=true
+	begin_round()
+	for actor in actors:
+		actor.position=actor.get_meta("home")
+	player.position=Vector3(0,.12,0)
+	update_objective(2.2)
+	ok = check(capture_owner==0 and score[0]==5,"control point captures for blue team") and ok
+	update_objective(1.1)
+	ok = check(score[0]==6,"holding point awards score over time") and ok
+	enemy.position=Vector3(1,.12,0)
+	update_objective(2.2)
+	ok = check(capture_contested and capture_owner==0 and score[0]==6,"contested point pauses scoring") and ok
+	player.position=SPOTS_A[1]
+	update_objective(2.2)
+	ok = check(capture_owner==-1,"enemy neutralizes held point") and ok
+	update_objective(2.2)
+	ok = check(capture_owner==1,"enemy takes control") and ok
+	reset_actor(player)
+	damage(player,25,1)
+	ok = check(float(player.get_meta("armor"))==25 and float(player.get_meta("health"))==100,"armor absorbs damage") and ok
+	damage(player,50,1)
+	use_medkit()
+	ok = check(medkits==2 and med_time>0 and float(player.get_meta("health"))==75,"medkit consumes charge and starts healing") and ok
+	switch_weapon()
+	ok = check(weapon_slot==1 and ammo==6 and magazine_size()==6,"secondary weapon has separate ammo") and ok
+	switch_weapon()
+	ok = check(weapon_slot==0 and ammo==20,"switch restores primary ammo") and ok
 	print("ARENA_SELF_TEST "+("PASS" if ok else "FAIL"))
 	get_tree().quit(0 if ok else 1)
 
@@ -665,6 +893,13 @@ func run_sim_test() -> void:
 	for i in range(85):
 		await get_tree().physics_frame
 	ok = check(ammo==20 and reload_left<=0.0,"reload completes in real physics loop") and ok
+	var approach := false
+	for i in range(600):
+		await get_tree().physics_frame
+		for a in actors:
+			if a!=player and alive(a) and Vector2(a.position.x,a.position.z).length()<=HILL_RADIUS:
+				approach=true
+	ok = check(approach,"bots reach contested capture zone in live physics simulation") and ok
 	remaining=0.01
 	for i in range(3):
 		await get_tree().physics_frame

@@ -16,3 +16,6 @@ Original frontier arena with covered storefronts, two walkable saloons,
 mezzanines and stairs, real wood/sand materials and warm interior lighting.
 Local co-op is not enabled; offline 3v3 bots remain the game mode.
 External CC0 geometry and materials are documented in assets/FRONTIER_LICENSE.txt.
+
+## v0.4 — control point
+Offline 3v3, 5-minute matches or 150 points. Both teams contest a single point; a team scores for a capture, eliminations, and time held. Opposing presence blocks scoring, and a captured point can be neutralized and retaken. Bots move toward the objective and strafe when engaged. The HUD shows health, separate armor, capture state, reserve ammo, medkit charges and cooldown. Right-side controls add aim zoom and switching between two fictional emitter modes. All assets remain original or CC0.

@@ -98,7 +98,7 @@ func across(side:int,z:float,id:String,tint:Color,shop:String,open:=false) -> vo
 	else:
 		collision(Vector3(x,2.75,z),Vector3(.30,5.5,3.2))
 	piece("008",Vector3(side*(4.25+shift),-.28,z),angle)
-	var covered:bool=absf(z)<4.0 or int(absf(z)*10)%3!=0
+	var covered:bool=absf(z)<4.0 or (side==-1 and z>4.0) or (side==1 and z < -4.0)
 	if covered:
 		piece("017" if open else "014",Vector3(side*(4.25+shift),3.25,z),angle)
 	# Deep colored boards, turned posts, brackets and fascia.
@@ -110,7 +110,7 @@ func across(side:int,z:float,id:String,tint:Color,shop:String,open:=false) -> vo
 		timber(arena,post+Vector3(0,1.24,side*.23),Vector3(.14,.66,.16),TIMBER,Vector3(0,0,side*40))
 		timber(arena,post+Vector3(0,-1.34,0),Vector3(.34,.34,.34),TRIM)
 	# Real depth, contrasting painted panels, a custom original sign.
-	timber(arena,Vector3(x-side*.15,3.58,z),Vector3(.16,.66,2.85),tint,Vector3.ZERO,"dark")
+	timber(arena,Vector3(x-side*.15,3.58,z),Vector3(.16,.66,2.85),tint,Vector3.ZERO,"wood")
 	label(Vector3(x-side*.27,3.58,z),angle,shop,CREAM,64)
 	timber(arena,Vector3(side*(9.7+shift),5.55,z),Vector3(7,.22,3.22),TIMBER,Vector3(0,0,side*12),"dark")
 	if not open:
@@ -236,7 +236,7 @@ func wagon(p:Vector3,angle:float) -> void:
 func setup_world() -> void:
 	prepare()
 	var floor_body:StaticBody3D=arena.solid(Vector3(0,-.24,0),Vector3(36,.48,34),Color("#ca9c64"))
-	paint(mesh_on(floor_body),"sand",Color("#eac89d"),.23,.20)
+	paint(mesh_on(floor_body),"sand",Color("#e2c29e"),.54,.48)
 	for x in [-17.8,17.8]:
 		wall(Vector3(x,2.1,0),Vector3(.45,4.2,34),Color("#a69779"))
 	for z in [-16.8,16.8]:
@@ -273,6 +273,41 @@ func setup_world() -> void:
 		var b:StaticBody3D=arena.solid(p,Vector3(1.25,1.0,1.15),TRIM)
 		crate(b,Vector3(1.25,1.0,1.15))
 		paint(mesh_on(b),"wood",Color("#b88a5b"),.7)
+	# Bright canvas storefront shades and planters define distinct places along the street.
+	for item in [[-1,-8.0,Color("#9a513f")],[1,8.0,Color("#498293")],[-1,-4.8,Color("#bd8c51")],[1,4.8,Color("#797f54")]]:
+		var side: int = item[0]
+		var z: float = item[1]
+		var tint: Color = item[2]
+		for k in range(7):
+			var strip_color := tint if k%2==0 else Color("#e9d8b8")
+			arena.box(arena,Vector3(side*5.45,3.17,z-1.17+k*.39),Vector3(1.42,.09,.40),strip_color,Vector3(0,0,side*12))
+			arena.box(arena,Vector3(side*4.77,3.01,z-1.17+k*.39),Vector3(.05,.24,.40),strip_color)
+	# Plants at the edge of the plaza (not on the capture surface).
+	for point in [Vector3(-5.65,0,3.0),Vector3(5.8,0,-2.8),Vector3(-5.1,0,-10.9),Vector3(5.1,0,11.0)]:
+		var pot := CylinderMesh.new()
+		pot.top_radius=.35;pot.bottom_radius=.23;pot.height=.52;pot.radial_segments=12
+		arena.mesh(arena,pot,point+Vector3.UP*.26,Color("#ad6242"))
+		arena.ball(arena,point+Vector3.UP*.66,Vector3(.72,.58,.7),Color("#557348"))
+		for i in range(5):
+			var angle:=float(i)*TAU/5.0
+			arena.ball(arena,point+Vector3(cos(angle)*.23,.78+sin(i*2)*.10,sin(angle)*.23),Vector3(.40,.54,.35),Color("#6b8950"))
+	# Elevated water cistern skyline landmark. All art is decorative and original.
+	var tower:=Vector3(11.0,0,-13.6)
+	for tx in [-.85,.85]:
+		for tz in [-.85,.85]:
+			timber(arena,tower+Vector3(tx,3.25,tz),Vector3(.23,6.5,.23),TIMBER)
+	timber(arena,tower+Vector3(0,6.5,0),Vector3(2.42,.23,2.42),TIMBER)
+	var tank:=CylinderMesh.new()
+	tank.top_radius=1.05;tank.bottom_radius=1.05;tank.height=2.15;tank.radial_segments=24
+	var cistern:MeshInstance3D=arena.mesh(arena,tank,tower+Vector3.UP*7.65,Color("#9c8060"))
+	paint(cistern,"wood",Color("#b28d65"),.78)
+	for dy in [-.85,.1,.85]:
+		var band:=CylinderMesh.new()
+		band.top_radius=1.08;band.bottom_radius=1.08;band.height=.11;band.radial_segments=24
+		arena.mesh(arena,band,tower+Vector3.UP*(7.65+dy),IRON)
+	var cap:=CylinderMesh.new()
+	cap.top_radius=.06;cap.bottom_radius=1.2;cap.height=.68;cap.radial_segments=24
+	arena.mesh(arena,cap,tower+Vector3.UP*9.02,Color("#866344"))
 	flags()
 	piece("058",Vector3(-12,0,-19.5),0,Vector3(1.3,1.3,1.3))
 	piece("059",Vector3(12,0,19.5),180)
