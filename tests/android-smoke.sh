@@ -25,6 +25,8 @@ for i in {1..60}; do
 done
 grep -q 'ARENA_SCENE_READY actors=8' build/evidence/logcat.txt
 grep -q 'FRONTIER_WORLD_READY' build/evidence/logcat.txt
+grep 'ARENA_RENDERER' build/evidence/logcat.txt > build/evidence/renderer.txt
+cat build/evidence/renderer.txt
 grep -q 'ARENA_LOBBY_RENDERED' build/evidence/logcat.txt
 echo 'Lobby rendered; waiting for splash/transition to settle'
 sleep 5

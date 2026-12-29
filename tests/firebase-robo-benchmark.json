@@ -1,0 +1,10 @@
+[
+  {"eventType":"WAIT","delayTime":12000},
+  {"eventType":"POINT_TAP","pointTapXPercent":20,"pointTapYPercent":84},
+  {"eventType":"WAIT","delayTime":3000},
+  {"eventType":"POINT_TAP","pointTapXPercent":65,"pointTapYPercent":93},
+  {"eventType":"WAIT","delayTime":18000},
+  {"eventType":"TAKE_SCREENSHOT","screenshotName":"benchmark-match"},
+  {"eventType":"WAIT","delayTime":52000},
+  {"eventType":"TAKE_SCREENSHOT","screenshotName":"benchmark-results"}
+]

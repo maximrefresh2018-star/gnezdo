@@ -88,6 +88,15 @@ var perf_elapsed := 0.0
 var low_fps_time := 0.0
 var high_fps_time := 0.0
 var render_scale := 1.0
+var benchmark_active := false
+var benchmark_started_usec := 0
+var benchmark_last_usec := 0
+var benchmark_seconds := 0.0
+var benchmark_route_index := 0
+var benchmark_frames: Array[float] = []
+var benchmark_result := ""
+var benchmark_previous_auto := true
+const BENCHMARK_ROUTE := [Vector3(0,.12,10),Vector3(0,.12,3),Vector3(-2,.12,0),Vector3(2,.12,-2),Vector3(0,.12,-7),Vector3(0,.12,5)]
 var menu_page := "main"
 var paused := false
 var selected_weapon := 0
@@ -105,6 +114,7 @@ const PREF_FILE := "user://arena_preferences.cfg"
 func _ready() -> void:
 	rng.seed = 709
 	Engine.max_fps = 60
+	print("ARENA_RENDERER method=",RenderingServer.get_current_rendering_method()," driver=",RenderingServer.get_current_rendering_driver_name()," adapter=",RenderingServer.get_video_adapter_name())
 	load_preferences()
 	if OS.has_feature("mobile"):
 		render_scale = [.85,.9,1.0][graphics_mode]
@@ -251,6 +261,11 @@ func create_world() -> void:
 	skymat.panorama=load("res://assets/frontier_sky_baked.jpg")
 	sky.sky_material = skymat
 	e.sky = sky
+	if RenderingServer.get_current_rendering_method()=="mobile":
+		e.tonemap_mode=Environment.TONE_MAPPER_FILMIC
+		e.adjustment_enabled=true
+		e.adjustment_contrast=1.07
+		e.adjustment_saturation=1.11
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color("#d4d8df")
 	e.ambient_light_energy = 0.48
@@ -496,6 +511,7 @@ func set_shadow_tier(tier: int) -> void:
 	sun_light.directional_shadow_max_distance=[28.0,20.0,13.0,13.0][shadow_tier]
 	sun_light.shadow_enabled=shadow_tier<3
 	get_viewport().mesh_lod_threshold=1.0 if graphics_mode==2 else [1.3,2.0,3.0,4.0][shadow_tier]
+	get_viewport().msaa_3d=Viewport.MSAA_2X if graphics_mode==2 and RenderingServer.get_current_rendering_method()=="mobile" else Viewport.MSAA_DISABLED
 	if art.has_method("set_fallback_shadows"): art.set_fallback_shadows(shadow_tier==3)
 	for a in actors:
 		if a==player: continue
@@ -556,6 +572,7 @@ func menu_action(action: String) -> void:
 	else:
 		match action:
 			"play": begin_round()
+			"benchmark": start_benchmark()
 			"resume": resume_round()
 			"exit": leave_round()
 			"arsenal": menu_page="arsenal"; refresh_preview()
@@ -567,6 +584,67 @@ func menu_action(action: String) -> void:
 			"fps": show_fps=not show_fps; save_preferences()
 	menu_dirty=true
 	print("ARENA_MENU ",action)
+
+func benchmark_summary(frames: Array[float]) -> Vector2:
+	if frames.is_empty(): return Vector2.ZERO
+	var total:=0.0
+	for frame in frames: total+=frame
+	var sorted:=frames.duplicate()
+	sorted.sort()
+	var count:=maxi(1,ceili(sorted.size()*.01))
+	var slow_sum:=0.0
+	for i in range(sorted.size()-count,sorted.size()): slow_sum+=sorted[i]
+	return Vector2(float(frames.size())/maxf(total,.001),float(count)/maxf(slow_sum,.001))
+
+func start_benchmark() -> void:
+	if active: return
+	begin_round()
+	benchmark_active=true
+	benchmark_previous_auto=auto_fire
+	auto_fire=true
+	benchmark_started_usec=Time.get_ticks_usec()
+	benchmark_last_usec=benchmark_started_usec
+	benchmark_seconds=0.0
+	benchmark_route_index=0
+	benchmark_frames.clear()
+	benchmark_result=""
+	print("ARENA_BENCHMARK_START quality=",graphics_mode," renderer=",RenderingServer.get_current_rendering_method())
+
+func finish_benchmark(cancelled:=false) -> void:
+	if not benchmark_active: return
+	benchmark_active=false
+	auto_fire=benchmark_previous_auto
+	if not cancelled:
+		var result:=benchmark_summary(benchmark_frames)
+		benchmark_result="%.1f FPS • 1%% LOW %.1f"%[result.x,result.y]
+		print("ARENA_BENCHMARK_RESULT avg_fps=",snappedf(result.x,.01)," low1_fps=",snappedf(result.y,.01)," frames=",benchmark_frames.size()," quality=",graphics_mode," scale=",render_scale," renderer=",RenderingServer.get_current_rendering_method())
+	else:
+		benchmark_result="ТЕСТ ОСТАНОВЛЕН"
+	leave_round()
+	menu_page="settings"
+	menu_dirty=true
+
+func benchmark_frame(now:int) -> void:
+	if not benchmark_active: return
+	benchmark_seconds=float(now-benchmark_started_usec)/1000000.0
+	var frame_time:=float(now-benchmark_last_usec)/1000000.0
+	benchmark_last_usec=now
+	if benchmark_seconds>5.0 and frame_time>0.0: benchmark_frames.append(frame_time)
+	if benchmark_seconds>=65.0: finish_benchmark()
+
+func benchmark_input() -> Vector2:
+	var target:Vector3=BENCHMARK_ROUTE[benchmark_route_index]
+	var offset:Vector3=(target-player.position).slide(Vector3.UP)
+	if offset.length()<.8:
+		benchmark_route_index=(benchmark_route_index+1)%BENCHMARK_ROUTE.size()
+		target=BENCHMARK_ROUTE[benchmark_route_index]
+		offset=(target-player.position).slide(Vector3.UP)
+	var direction:=offset.normalized()
+	yaw=lerp_angle(yaw,atan2(-direction.x,-direction.z),.14)
+	player.rotation.y=yaw
+	camera.rotation.x=lerpf(camera.rotation.x,0.0,.1)
+	var local:=player.basis.inverse()*direction
+	return Vector2(local.x,local.z)*.91
 
 func pause_round() -> void:
 	if not active: return
@@ -775,6 +853,9 @@ func damage(target: CharacterBody3D, amount: float, source_team: int) -> void:
 			finish_round()
 
 func finish_round() -> void:
+	if benchmark_active:
+		finish_benchmark()
+		return
 	active = false
 	paused = false
 	menu_page="main"
@@ -1011,6 +1092,8 @@ func _process(_delta: float) -> void:
 		profile_frames=0
 		return
 	var now:=Time.get_ticks_usec()
+	benchmark_frame(now)
+	if not active: return
 	if profile_start_usec==0:
 		profile_start_usec=now
 		profile_frames=0
@@ -1084,7 +1167,9 @@ func _physics_process(delta: float) -> void:
 			continue
 		if a == player:
 			var input := Vector2.ZERO
-			if move_id>=0:
+			if benchmark_active:
+				input=benchmark_input()
+			elif move_id>=0:
 				input = (move_now-move_origin).limit_length(64.0)/64.0
 			else:
 				input = Vector2(float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W))).limit_length()
@@ -1113,6 +1198,10 @@ func aim_motion(motion: Vector2) -> void:
 
 func _input(event: InputEvent) -> void:
 	if hud==null: return
+	if benchmark_active:
+		if event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE: finish_benchmark(true)
+		elif event is InputEventScreenTouch and event.pressed and event.position.x<160 and event.position.y<110: finish_benchmark(true)
+		return
 	if not active or paused:
 		if event is InputEventScreenTouch and event.pressed:
 			hud.menu_tap(event.position)
@@ -1294,6 +1383,14 @@ func run_self_test() -> void:
 	menu_action("back")
 	menu_action("play")
 	ok = check(weapon_slot==2 and ammo==MAGAZINES[2] and weapons[2].visible,"selected loadout starts match") and ok
+	leave_round()
+	var sample:Array[float]=[.02,.02,.02,.02]
+	var metrics:=benchmark_summary(sample)
+	ok = check(is_equal_approx(metrics.x,50.0) and is_equal_approx(metrics.y,50.0),"benchmark frame statistics") and ok
+	start_benchmark()
+	ok = check(benchmark_active and active and benchmark_input().length()>.5,"automated real-match benchmark starts") and ok
+	finish_benchmark(true)
+	ok = check(not active and not benchmark_active and menu_page=="settings","benchmark cancellation returns settings") and ok
 	print("ARENA_SELF_TEST "+("PASS" if ok else "FAIL"))
 	get_tree().quit(0 if ok else 1)
 

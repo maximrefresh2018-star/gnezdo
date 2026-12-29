@@ -51,7 +51,7 @@ func render_menu() -> void:
 		card(Rect2(s.x-310,24,280,56),BG)
 		label_at("ОПЕРАТИВНИК  /  07",Vector2(s.x-285,59),19)
 		label_at(arena.WEAPON_NAMES[arena.selected_weapon],Vector2(s.x*.57,s.y-48),24)
-		label_at("OFFLINE BUILD  /  v0.6.3",Vector2(56,s.y-28),15,DIM)
+		label_at("OFFLINE BUILD  /  v0.6.4",Vector2(56,s.y-28),15,DIM)
 	elif arena.menu_page=="arsenal":
 		draw_rect(Rect2(0,0,s.x*.52,s.y),Color(.02,.055,.075,.96))
 		label_at("ОРУЖЕЙНАЯ",Vector2(40,70),38)
@@ -89,6 +89,9 @@ func render_menu() -> void:
 		button("fps",Rect2(s.x*.69,477,s.x*.25,56),"ВКЛ" if arena.show_fps else "ВЫКЛ",arena.show_fps,22)
 		label_at("Изменения сохраняются на устройстве",Vector2(50,s.y-102),18,DIM)
 		button("back",Rect2(50,s.y-75,310,55),"НАЗАД",true,22)
+		if not arena.paused:
+			button("benchmark",Rect2(s.x*.43,s.y-75,s.x*.44,55),"ТЕСТ FPS • 65 С",false,20)
+			if not arena.benchmark_result.is_empty(): label_at(arena.benchmark_result,Vector2(s.x*.43,s.y-100),18,BLUE)
 	else:
 		draw_rect(Rect2(Vector2.ZERO,s),Color(.01,.025,.04,.76))
 		var w:=s.x*.37
@@ -142,6 +145,9 @@ func _draw() -> void:
 	label_at("COPPER CROSSING",Vector2(82,34),17,LIGHT)
 	label_at("4×4",Vector2(82,56),13,DIM)
 	if arena.show_fps: label_at("FPS —" if arena.fps<0 else "%d FPS" % int(arena.fps),Vector2(27,82),16,DIM if arena.fps<0 else (BLUE if arena.fps>=55 else ORANGE))
+	if arena.benchmark_active:
+		card(Rect2(27,100,230,38),BG,8)
+		label_at("ТЕСТ FPS • %d С"%ceili(maxf(0,65.0-arena.benchmark_seconds)),Vector2(39,125),16,BLUE)
 	label_at(arena.WEAPON_NAMES[arena.weapon_slot],Vector2(mid.x+73,s.y-104),13,DIM)
 	if arena.objective_mode:
 		var color: Color = arena.capture_color()
