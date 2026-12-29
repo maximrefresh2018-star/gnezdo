@@ -6,8 +6,98 @@ const BLUE := Color("#3dcee6")
 const ORANGE := Color("#ff975d")
 const BG := Color(0.025,0.07,0.10,0.84)
 const SPORT_FONT := preload("res://assets/hud-bold-italic.ttf")
+var menu_buttons: Dictionary = {}
 func _process(_delta: float) -> void:
-	queue_redraw()
+	if arena==null: return
+	if arena.active and not arena.paused:
+		queue_redraw()
+	elif arena.menu_dirty:
+		arena.menu_dirty=false
+		queue_redraw()
+
+func button(id: String, r: Rect2, title: String, chosen:=false, px:=22) -> void:
+	menu_buttons[id]=r
+	card(r,Color("#157e94") if chosen else Color(.09,.17,.22,.93),10)
+	var font: Font = SPORT_FONT if px>=24 else ThemeDB.fallback_font
+	var w:=font.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x
+	label_at(title,Vector2(r.position.x+(r.size.x-w)*.5,r.position.y+r.size.y*.5+px*.35),px,LIGHT)
+
+func menu_tap(point: Vector2) -> void:
+	for id in menu_buttons:
+		if (menu_buttons[id] as Rect2).has_point(point):
+			arena.menu_action(id)
+			queue_redraw()
+			return
+
+func render_menu() -> void:
+	menu_buttons.clear()
+	var s:=size
+	draw_rect(Rect2(Vector2.ZERO,s),Color(.015,.03,.044,.26))
+	if arena.menu_page=="main":
+		draw_rect(Rect2(0,0,s.x*.44,s.y),Color(.02,.055,.075,.94))
+		draw_rect(Rect2(30,46,5,62),BLUE)
+		label_at("ARENA",Vector2(52,106),70)
+		label_at("COPPER CROSSING",Vector2(56,147),31,BLUE)
+		label_at("ЛОКАЛЬНЫЙ МАТЧ  •  4 × 4",Vector2(56,194),19,DIM)
+		draw_line(Vector2(56,216),Vector2(s.x*.39,216),Color(.34,.55,.59,.65),2)
+		label_at("КОНТРОЛЬ ТОЧКИ",Vector2(56,263),24)
+		label_at("МЕДНЫЙ ПЕРЕВАЛ",Vector2(56,296),19,DIM)
+		if arena.finished:
+			var title: String="ПОБЕДА" if arena.score[0]>arena.score[1] else ("НИЧЬЯ" if arena.score[0]==arena.score[1] else "ПОРАЖЕНИЕ")
+			label_at(title+"   "+str(arena.score[0])+" : "+str(arena.score[1]),Vector2(56,345),26)
+		button("play",Rect2(56,s.y*.59,s.x*.34,65),"НАЧАТЬ МАТЧ",true,27)
+		button("arsenal",Rect2(56,s.y*.70,s.x*.34,58),"ОРУЖЕЙНАЯ",false,23)
+		button("settings",Rect2(56,s.y*.80,s.x*.34,58),"НАСТРОЙКИ",false,23)
+		card(Rect2(s.x-310,24,280,56),BG)
+		label_at("ОПЕРАТИВНИК  /  07",Vector2(s.x-285,59),19)
+		label_at(arena.WEAPON_NAMES[arena.selected_weapon],Vector2(s.x*.57,s.y-48),24)
+		label_at("OFFLINE BUILD  /  v0.6.1",Vector2(56,s.y-28),15,DIM)
+	elif arena.menu_page=="arsenal":
+		draw_rect(Rect2(0,0,s.x*.52,s.y),Color(.02,.055,.075,.96))
+		label_at("ОРУЖЕЙНАЯ",Vector2(40,70),38)
+		label_at("ВЫБЕРИ СНАРЯЖЕНИЕ",Vector2(40,105),17,DIM)
+		for i in range(4):
+			button("weapon_%d"%i,Rect2(40,128+68*i,s.x*.425,57),arena.WEAPON_NAMES[i],i==arena.selected_weapon,22)
+		label_at("ОКРАСКА КОРПУСА",Vector2(40,435),22,BLUE)
+		for i in range(4):
+			var x:=40+(i%2)*s.x*.216
+			var y:=455+floori(i/2.0)*62
+			var r:=Rect2(x,y,s.x*.205,51)
+			button("skin_%d"%i,r,arena.SKIN_NAMES[i],i==arena.selected_skin[arena.selected_weapon],15)
+			draw_rect(Rect2(x+10,y+13,9,25),arena.SKIN_TINTS[i])
+		button("back",Rect2(40,s.y-65,s.x*.425,50),"ГОТОВО",true,22)
+		card(Rect2(s.x*.55,30,s.x*.41,100),BG)
+		label_at(arena.WEAPON_NAMES[arena.selected_weapon],Vector2(s.x*.57,77),30)
+		label_at("МАГАЗИН  %d   /   ЗАПАС  %d"%[arena.MAGAZINES[arena.selected_weapon],arena.RESERVES[arena.selected_weapon]],Vector2(s.x*.57,105),17,DIM)
+		card(Rect2(s.x*.56,s.y-95,s.x*.40,65),BG)
+		label_at("ОФЛАЙН • КАСТОМИЗАЦИЯ",Vector2(s.x*.58,s.y-54),17,DIM)
+	elif arena.menu_page=="settings":
+		draw_rect(Rect2(Vector2.ZERO,s),Color(.012,.036,.055,.93))
+		label_at("НАСТРОЙКИ",Vector2(50,74),42)
+		label_at("ГРАФИКА",Vector2(50,132),25,BLUE)
+		for i in range(3):
+			button("graphics_%d"%i,Rect2(50+i*(s.x-100)/3.0,155,(s.x-130)/3.0,64),arena.GRAPHICS_NAMES[i],i==arena.graphics_mode,17)
+		label_at("ЦЕЛЬ: 60 FPS   •   3D-РАЗРЕШЕНИЕ ПОДСТРАИВАЕТСЯ В АДАПТИВНЫХ РЕЖИМАХ",Vector2(50,249),17,DIM)
+		label_at("УПРАВЛЕНИЕ",Vector2(50,310),25,BLUE)
+		label_at("ЧУВСТВИТЕЛЬНОСТЬ",Vector2(50,366),21)
+		button("sensitivity_minus",Rect2(s.x*.52,332,70,53),"−",false,30)
+		label_at("%d%%"%int(round(arena.sensitivity_multiplier*100)),Vector2(s.x*.63,368),24)
+		button("sensitivity_plus",Rect2(s.x*.75,332,70,53),"+",false,30)
+		label_at("АВТОМАТИЧЕСКИЙ ОГОНЬ",Vector2(50,440),22)
+		button("auto",Rect2(s.x*.69,404,s.x*.25,56),"ВКЛ" if arena.auto_fire else "ВЫКЛ",arena.auto_fire,22)
+		label_at("СЧЁТЧИК FPS",Vector2(50,513),22)
+		button("fps",Rect2(s.x*.69,477,s.x*.25,56),"ВКЛ" if arena.show_fps else "ВЫКЛ",arena.show_fps,22)
+		label_at("Изменения сохраняются на устройстве",Vector2(50,s.y-102),18,DIM)
+		button("back",Rect2(50,s.y-75,310,55),"НАЗАД",true,22)
+	else:
+		draw_rect(Rect2(Vector2.ZERO,s),Color(.01,.025,.04,.76))
+		var w:=s.x*.37
+		var x:=(s.x-w)*.5
+		central("ПАУЗА",s.y*.27,44)
+		button("resume",Rect2(x,s.y*.37,w,70),"ПРОДОЛЖИТЬ",true,26)
+		button("settings",Rect2(x,s.y*.49,w,64),"НАСТРОЙКИ",false,23)
+		button("exit",Rect2(x,s.y*.61,w,64),"В ГЛАВНОЕ МЕНЮ",false,23)
+
 func label_at(t: String,p: Vector2,px:int=24,col:Color=LIGHT) -> void:
 	var font: Font = SPORT_FONT if px>=24 else ThemeDB.fallback_font
 	draw_string(font,p+Vector2(1.6,2.4),t,HORIZONTAL_ALIGNMENT_LEFT,-1,px,Color(.02,.025,.035,.68))
@@ -30,30 +120,10 @@ func _draw() -> void:
 		return
 	var s := size
 	var mid := s/2
-	if not arena.active:
-		# A translucent left-aligned menu keeps the actual 3D map visible.
-		draw_rect(Rect2(Vector2.ZERO,s),Color(.02,.04,.055,.28))
-		draw_rect(Rect2(0,0,s.x*.44,s.y),Color(.02,.055,.075,.92))
-		draw_rect(Rect2(30,46,5,62),BLUE)
-		label_at("ARENA",Vector2(52,106),70)
-		label_at("COPPER CROSSING",Vector2(56,147),31,BLUE)
-		label_at("СЕТЬ НЕ ТРЕБУЕТСЯ",Vector2(56,199),18,DIM)
-		draw_line(Vector2(56,220),Vector2(s.x*.39,220),Color(.34,.55,.59,.65),2)
-		label_at("ЗАХВАТ ТОЧКИ",Vector2(56,263),24)
-		label_at("4 × 4   •   БОТЫ",Vector2(56,299),21,DIM)
-		if arena.finished:
-			var title := "ПОБЕДА" if arena.score[0]>arena.score[1] else ("НИЧЬЯ" if arena.score[0]==arena.score[1] else "ПОРАЖЕНИЕ")
-			label_at(title+"   "+str(arena.score[0])+" : "+str(arena.score[1]),Vector2(56,355),29)
-		card(Rect2(56,s.y*.62, s.x*.34,76),Color("#137f96"),14)
-		label_at("СЫГРАТЬ ЕЩЁ" if arena.finished else "НАЧАТЬ МАТЧ",Vector2(82,s.y*.62+49),30)
-		label_at("Коснись экрана для старта",Vector2(56,s.y*.62+117),18,DIM)
-		label_at("OFFLINE BUILD  /  v0.6.0",Vector2(56,s.y-33),15,DIM)
-		# location and mode tag
-		card(Rect2(s.x-310,24,280,56),BG)
-		label_at("ОПЕРАТИВНИК  /  07",Vector2(s.x-285,59),19,LIGHT)
-		card(Rect2(s.x-270,s.y-83,240,53),BG)
-		label_at("МЕДНЫЙ ПЕРЕВАЛ",Vector2(s.x-252,s.y-50),18,LIGHT)
+	if not arena.active or arena.paused:
+		render_menu()
 		return
+	menu_buttons.clear()
 	# Spacious arcadish overlay: a real image, not a mockup. Bright white stats with compact shadows.
 	var secs := int(arena.remaining)
 	# Floating original score strip with opposing color wedges.
@@ -66,9 +136,12 @@ func _draw() -> void:
 	label_at("%02d" % int(arena.score[1]),Vector2(mid.x+178,47),34)
 	draw_rect(Rect2(mid.x-161,48,82*clampf(float(arena.score[0])/float(arena.HILL_LIMIT if arena.objective_mode else arena.SCORE_LIMIT),0,1),3),LIGHT)
 	draw_rect(Rect2(mid.x+79,48,82*clampf(float(arena.score[1])/float(arena.HILL_LIMIT if arena.objective_mode else arena.SCORE_LIMIT),0,1),3),LIGHT)
-	label_at("COPPER CROSSING",Vector2(27,35),19,LIGHT)
-	label_at("КОНТРОЛЬ ТОЧКИ / 4×4",Vector2(27,59),13,DIM)
-	label_at("%d FPS" % int(arena.fps),Vector2(27,82),16,BLUE if arena.fps>=55 else ORANGE)
+	card(Rect2(18,16,50,45),BG,8)
+	for i in range(3):
+		draw_line(Vector2(30,29+i*10),Vector2(56,29+i*10),LIGHT,3,true)
+	label_at("COPPER CROSSING",Vector2(82,34),17,LIGHT)
+	label_at("4×4",Vector2(82,56),13,DIM)
+	if arena.show_fps: label_at("%d FPS" % int(arena.fps),Vector2(27,82),16,BLUE if arena.fps>=55 else ORANGE)
 	label_at(arena.WEAPON_NAMES[arena.weapon_slot],Vector2(mid.x+73,s.y-104),13,DIM)
 	if arena.objective_mode:
 		var color: Color = arena.capture_color()

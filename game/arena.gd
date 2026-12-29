@@ -83,12 +83,26 @@ var perf_elapsed := 0.0
 var low_fps_time := 0.0
 var high_fps_time := 0.0
 var render_scale := 1.0
+var menu_page := "main"
+var paused := false
+var selected_weapon := 0
+var selected_skin := [0,0,0,0]
+var sensitivity_multiplier := 1.0
+var graphics_mode := 0
+var show_fps := true
+var preview_emitter: Node3D
+var menu_dirty := true
+const SKIN_NAMES := ["ЗАВОДСКОЙ", "ЛАЗУРЬ", "ПЕСКИ", "ГРАФИТ"]
+const SKIN_TINTS := [Color("#de6a30"),Color("#3d9bb4"),Color("#b39d72"),Color("#4a505b")]
+const GRAPHICS_NAMES := ["60 FPS / АДАПТИВНО", "БАЛАНС", "ДЕТАЛИЗАЦИЯ"]
+const PREF_FILE := "user://arena_preferences.cfg"
 
 func _ready() -> void:
 	rng.seed = 709
 	Engine.max_fps = 60
+	load_preferences()
 	if OS.has_feature("mobile"):
-		render_scale = .85
+		render_scale = [.85,.9,1.0][graphics_mode]
 		get_viewport().scaling_3d_scale = render_scale
 	art = preload("res://game/frontier.gd").new(self)
 	self_test = "--self-test" in OS.get_cmdline_user_args()
@@ -104,6 +118,7 @@ func _ready() -> void:
 		make_actor(1, false, p)
 	make_hud()
 	make_lobby_display()
+	apply_graphics()
 	print("ARENA_SCENE_READY actors=",actors.size())
 	if DisplayServer.get_name() != "headless":
 		call_deferred("report_lobby_rendered")
@@ -227,22 +242,22 @@ func create_world() -> void:
 	var e := Environment.new()
 	e.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
-	var skymat := ShaderMaterial.new()
-	skymat.shader=load("res://assets/frontier_sky.gdshader")
+	var skymat := PanoramaSkyMaterial.new()
+	skymat.panorama=load("res://assets/frontier_sky_baked.jpg")
 	sky.sky_material = skymat
 	e.sky = sky
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color("#d3d9d6")
-	e.ambient_light_energy = 0.66
+	e.ambient_light_energy = 0.48
 	e.fog_enabled = true
-	e.fog_density = 0.0025
+	e.fog_density = 0.006
 	e.fog_light_color = Color("#d6c6b5")
 	e.fog_sky_affect = 0.0
 	world.environment = e
 	add_child(world)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-43,-40,0)
-	sun.light_energy = .83
+	sun.light_energy = .94
 	sun.light_color = Color("#fff1d2")
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 28.0
@@ -357,6 +372,7 @@ func make_actor(team: int, is_player: bool, pos: Vector3) -> CharacterBody3D:
 		camera.position.y = 1.6
 		camera.fov = 68
 		camera.near = 0.05
+		camera.far = 75.0
 		a.add_child(camera)
 		camera.current = true
 		make_weapon()
@@ -411,6 +427,131 @@ func make_fighter(a: CharacterBody3D, team: int) -> void:
 	tag.position.y = 2.03
 	a.add_child(tag)
 
+func load_preferences() -> void:
+	if "--self-test" in OS.get_cmdline_user_args() or "--sim-test" in OS.get_cmdline_user_args(): return
+	var cfg := ConfigFile.new()
+	if cfg.load(PREF_FILE)!=OK: return
+	selected_weapon=clampi(int(cfg.get_value("loadout","weapon",0)),0,3)
+	for i in range(4): selected_skin[i]=clampi(int(cfg.get_value("loadout","skin_%d"%i,0)),0,3)
+	sensitivity_multiplier=clampf(float(cfg.get_value("controls","sensitivity",1.0)),.5,2.0)
+	auto_fire=bool(cfg.get_value("controls","auto_fire",true))
+	graphics_mode=clampi(int(cfg.get_value("graphics","mode",0)),0,2)
+	show_fps=bool(cfg.get_value("graphics","show_fps",true))
+	print("ARENA_PREFS_LOADED weapon=",selected_weapon," skin=",selected_skin[selected_weapon]," sensitivity=",sensitivity_multiplier)
+
+func save_preferences() -> void:
+	if self_test: return
+	var cfg := ConfigFile.new()
+	cfg.set_value("loadout","weapon",selected_weapon)
+	for i in range(4): cfg.set_value("loadout","skin_%d"%i,selected_skin[i])
+	cfg.set_value("controls","sensitivity",sensitivity_multiplier)
+	cfg.set_value("controls","auto_fire",auto_fire)
+	cfg.set_value("graphics","mode",graphics_mode)
+	cfg.set_value("graphics","show_fps",show_fps)
+	var error := cfg.save(PREF_FILE)
+	if error!=OK: push_warning("Could not save arena preferences")
+	else: print("ARENA_PREFS_SAVED weapon=",selected_weapon," skin=",selected_skin[selected_weapon]," quality=",graphics_mode)
+
+func apply_graphics() -> void:
+	if OS.has_feature("mobile"):
+		render_scale=[.85,.9,1.0][graphics_mode]
+		get_viewport().scaling_3d_scale=render_scale
+	low_fps_time=0
+	high_fps_time=0
+
+func tint_emitter(model: Node3D, skin: int) -> int:
+	var painted := 0
+	for child in model.find_children("*","MeshInstance3D",true,false):
+		var mi:=child as MeshInstance3D
+		for i in range(mi.mesh.get_surface_count()):
+			var original:=mi.mesh.surface_get_material(i) as StandardMaterial3D
+			if original==null: continue
+			if not "copper-orange" in original.resource_name.to_lower(): continue
+			painted+=1
+			if skin==0:
+				mi.set_surface_override_material(i,null)
+				continue
+			var colored:=original.duplicate() as StandardMaterial3D
+			# Retain the original geometry, roughness and normal map, replace only fictional paint.
+			colored.albedo_texture=null
+			colored.albedo_color=SKIN_TINTS[skin]
+			mi.set_surface_override_material(i,colored)
+	return painted
+
+func refresh_preview() -> void:
+	if not is_instance_valid(lobby_figure): return
+	if is_instance_valid(preview_emitter):
+		lobby_figure.remove_child(preview_emitter)
+		preview_emitter.queue_free()
+	preview_emitter=new_emitter(selected_weapon)
+	lobby_figure.add_child(preview_emitter)
+	preview_emitter.position=Vector3(0,1.29,.30)
+	preview_emitter.scale=Vector3.ONE*.65
+	tint_emitter(preview_emitter,selected_skin[selected_weapon])
+
+func menu_action(action: String) -> void:
+	if action.begins_with("weapon_"):
+		selected_weapon=clampi(int(action.trim_prefix("weapon_")),0,3)
+		refresh_preview()
+		save_preferences()
+	elif action.begins_with("skin_"):
+		selected_skin[selected_weapon]=clampi(int(action.trim_prefix("skin_")),0,3)
+		tint_emitter(weapons[selected_weapon],selected_skin[selected_weapon])
+		refresh_preview()
+		save_preferences()
+	elif action.begins_with("graphics_"):
+		graphics_mode=clampi(int(action.trim_prefix("graphics_")),0,2)
+		apply_graphics()
+		save_preferences()
+	else:
+		match action:
+			"play": begin_round()
+			"resume": resume_round()
+			"exit": leave_round()
+			"arsenal": menu_page="arsenal"; refresh_preview()
+			"settings": menu_page="settings"
+			"back": menu_page="pause" if paused else "main"
+			"sensitivity_minus": sensitivity_multiplier=maxf(.5,sensitivity_multiplier-.1); save_preferences()
+			"sensitivity_plus": sensitivity_multiplier=minf(2.0,sensitivity_multiplier+.1); save_preferences()
+			"auto": auto_fire=not auto_fire; save_preferences()
+			"fps": show_fps=not show_fps; save_preferences()
+	menu_dirty=true
+	print("ARENA_MENU ",action)
+
+func pause_round() -> void:
+	if not active: return
+	paused=true
+	menu_page="pause"
+	move_id=-1
+	look_id=-1
+	fire_id=-1
+	trigger=false
+	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+	menu_dirty=true
+
+func resume_round() -> void:
+	paused=false
+	menu_page="main"
+	menu_dirty=true
+	if not OS.has_feature("mobile") and not self_test: Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
+
+func leave_round() -> void:
+	active=false
+	paused=false
+	finished=false
+	menu_page="main"
+	capture_ring.hide()
+	capture_sign.hide()
+	gun.hide()
+	lobby_figure.show()
+	player.position=Vector3(-1.5,.12,6.8)
+	player.rotation.y=0
+	camera.rotation.x=0
+	player.reset_physics_interpolation()
+	camera.fov=68
+	refresh_preview()
+	menu_dirty=true
+
 func new_emitter(slot: int) -> Node3D:
 	var asset: String = "res://assets/"+WEAPON_ASSETS[slot]+".glb"
 	if not ResourceLoader.exists(asset):
@@ -429,6 +570,7 @@ func make_weapon() -> void:
 		emitter.scale = Vector3.ONE*.88
 		emitter.visible = slot==0
 		weapons.append(emitter)
+		tint_emitter(emitter,selected_skin[slot])
 	weapon_model = weapons[0]
 	secondary_model = weapons[1]
 	var arms := (load("res://assets/view_arms.glb") as PackedScene).instantiate() as Node3D
@@ -469,10 +611,7 @@ func make_lobby_display() -> void:
 	if animator:
 		animator.get_animation("Ready").loop_mode = Animation.LOOP_LINEAR
 		animator.play("Ready")
-	var emitter := new_emitter(0)
-	lobby_figure.add_child(emitter)
-	emitter.position = Vector3(0,1.29,.30)
-	emitter.scale = Vector3(.65,.65,.65)
+	refresh_preview()
 	var fill:=OmniLight3D.new()
 	lobby_figure.add_child(fill)
 	fill.position=Vector3(-1.0,1.75,1.48)
@@ -505,6 +644,9 @@ func begin_round() -> void:
 	med_time=0
 	med_cooldown=0
 	active = true
+	paused = false
+	menu_page = "main"
+	menu_dirty = true
 	finished = false
 	lobby_figure.hide()
 	gun.show()
@@ -531,16 +673,16 @@ func reset_actor(a: CharacterBody3D) -> void:
 	a.set_meta("armor",MAX_ARMOR if objective_mode else 0.0)
 	a.set_meta("respawn",0.0)
 	if a == player:
-		weapon_slot=0
+		weapon_slot=selected_weapon
 		ammo_slots=MAGAZINES.duplicate()
 		reserve_slots=RESERVES.duplicate()
-		reserve=RESERVES[0]
+		reserve=RESERVES[weapon_slot]
 		aim_down=false
-		for i in range(weapons.size()): weapons[i].visible=i==0
-		ammo = MAGAZINES[0]
+		for i in range(weapons.size()): weapons[i].visible=i==weapon_slot
+		ammo = MAGAZINES[weapon_slot]
 		sprinting = false
 		weapon_change = 0
-		flash.position.z=-.68
+		flash.position.z=[-.68,-.53,-.77,-.71][weapon_slot]
 		reload_left = 0.0
 		fire_left = 0.0
 		camera.rotation.x = 0.0
@@ -576,6 +718,9 @@ func damage(target: CharacterBody3D, amount: float, source_team: int) -> void:
 
 func finish_round() -> void:
 	active = false
+	paused = false
+	menu_page="main"
+	menu_dirty=true
 	finished = true
 	capture_ring.hide()
 	capture_sign.hide()
@@ -786,26 +931,26 @@ func bot_tick(a: CharacterBody3D,delta: float) -> void:
 		animator.speed_scale=1.0 if clip=="Ready" else clampf(speed/nominal,.1,1.7)
 
 func _process(delta: float) -> void:
-	if not active or DisplayServer.get_name()=="headless": return
+	if not active or paused or DisplayServer.get_name()=="headless": return
 	perf_elapsed+=delta
 	if perf_elapsed<1.0: return
 	fps=Engine.get_frames_per_second()
-	if OS.has_feature("mobile"):
+	if OS.has_feature("mobile") and graphics_mode!=2:
 		low_fps_time=low_fps_time+perf_elapsed if fps<55.0 else 0.0
 		high_fps_time=high_fps_time+perf_elapsed if fps>=59.0 else 0.0
 		if low_fps_time>=2.0:
-			render_scale=maxf(.55,render_scale-.05)
+			render_scale=maxf(.55 if graphics_mode==0 else .7,render_scale-.05)
 			low_fps_time=0.0
 			get_viewport().scaling_3d_scale=render_scale
-		elif high_fps_time>=8.0 and render_scale<.9:
-			render_scale=minf(.9,render_scale+.025)
+		elif high_fps_time>=8.0 and render_scale<(.9 if graphics_mode==0 else 1.0):
+			render_scale=minf(.9 if graphics_mode==0 else 1.0,render_scale+.025)
 			high_fps_time=0.0
 			get_viewport().scaling_3d_scale=render_scale
 	print("ARENA_PROFILE fps=",fps," scale=",render_scale)
 	perf_elapsed=0.0
 
 func _physics_process(delta: float) -> void:
-	if not active:
+	if not active or paused:
 		return
 	hit_number_time=maxf(0,hit_number_time-delta)
 	feed_time=maxf(0,feed_time-delta)
@@ -870,13 +1015,27 @@ func _physics_process(delta: float) -> void:
 		update_objective(delta)
 
 func aim_motion(motion: Vector2) -> void:
-	var sensitivity := .0018 if aim_down else .003
+	var sensitivity := (.0018 if aim_down else .003)*sensitivity_multiplier
 	yaw -= motion.x*sensitivity
 	pitch = clampf(pitch-motion.y*sensitivity,-1.32,1.32)
 	player.rotation.y = yaw
 	camera.rotation.x = pitch
 
 func _input(event: InputEvent) -> void:
+	if hud==null: return
+	if not active or paused:
+		if event is InputEventScreenTouch and event.pressed:
+			hud.menu_tap(event.position)
+		elif event is InputEventMouseButton and not OS.has_feature("mobile") and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
+			hud.menu_tap(event.position)
+		elif event is InputEventKey and event.pressed and not event.echo:
+			if event.keycode==KEY_ESCAPE:
+				if menu_page=="settings" or menu_page=="arsenal": menu_action("back")
+				elif paused: resume_round()
+			elif event.keycode==KEY_ENTER:
+				if paused: resume_round()
+				elif menu_page=="main": begin_round()
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_ENTER and not active:
 			begin_round()
@@ -886,7 +1045,8 @@ func _input(event: InputEvent) -> void:
 		if event.keycode == KEY_E: use_medkit()
 		if event.keycode == KEY_F: aim_down=not aim_down
 		if event.keycode == KEY_ESCAPE:
-			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+			pause_round()
+			return
 	if event is InputEventMouseMotion and active and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		aim_motion(event.relative)
 	if event is InputEventMouseButton and event.pressed and not active:
@@ -895,8 +1055,8 @@ func _input(event: InputEvent) -> void:
 		var p: Vector2 = event.position
 		var s := get_viewport().get_visible_rect().size
 		if event.pressed:
-			if not active:
-				begin_round()
+			if p.x<160 and p.y<110:
+				pause_round()
 				return
 			if p.distance_to(Vector2(s.x-100,s.y-100))<60:
 				trigger = true
@@ -917,6 +1077,7 @@ func _input(event: InputEvent) -> void:
 				return
 			if p.y<80 and p.x>s.x-180:
 				auto_fire = not auto_fire
+				save_preferences()
 				return
 			if p.x<s.x*0.42 and move_id < 0:
 				move_id = event.index
@@ -1005,6 +1166,24 @@ func run_self_test() -> void:
 	ok = check(weapon_slot==1 and ammo==6 and magazine_size()==6,"secondary weapon has separate ammo") and ok
 	for i in range(3): switch_weapon()
 	ok = check(weapon_slot==0 and ammo==27,"switch restores primary ammo") and ok
+	pause_round()
+	ok = check(paused and menu_page=="pause","pause menu opens") and ok
+	menu_action("settings")
+	menu_action("sensitivity_plus")
+	ok = check(menu_page=="settings" and is_equal_approx(sensitivity_multiplier,1.1),"sensitivity setting applies") and ok
+	menu_action("graphics_1")
+	ok = check(graphics_mode==1,"graphics preset applies") and ok
+	menu_action("back")
+	menu_action("resume")
+	ok = check(active and not paused,"resume restores play") and ok
+	leave_round()
+	menu_action("arsenal")
+	menu_action("weapon_2")
+	menu_action("skin_1")
+	ok = check(menu_page=="arsenal" and selected_weapon==2 and selected_skin[2]==1 and tint_emitter(weapons[2],1)>0,"arsenal selection and real paint material") and ok
+	menu_action("back")
+	menu_action("play")
+	ok = check(weapon_slot==2 and ammo==MAGAZINES[2] and weapons[2].visible,"selected loadout starts match") and ok
 	print("ARENA_SELF_TEST "+("PASS" if ok else "FAIL"))
 	get_tree().quit(0 if ok else 1)
 

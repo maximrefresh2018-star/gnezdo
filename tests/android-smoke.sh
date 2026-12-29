@@ -40,8 +40,44 @@ PY
 )
 test "$W" -gt "$H"
 echo "Lobby dimensions: $W x $H"
+# UI menu controls are verified with real Android taps and log callbacks.
+tap_menu() {
+  local xp="$1" yp="$2" action="$3"
+  for i in {1..5}; do
+    adb shell input tap "$((W*xp/100))" "$((H*yp/100))"
+    sleep 3
+    adb logcat -d > build/evidence/logcat.txt
+    if grep -q "ARENA_MENU $action" build/evidence/logcat.txt; then return; fi
+  done
+  echo "Missing menu action: $action"; return 1
+}
+tap_menu 20 74 arsenal
+sleep 3
+adb exec-out screencap -p > build/evidence/arsenal.png
+tap_menu 20 22 weapon_0
+tap_menu 32 67 skin_1
+sleep 3
+adb exec-out screencap -p > build/evidence/arsenal-skin.png
+tap_menu 20 94 back
+tap_menu 20 84 settings
+sleep 3
+adb exec-out screencap -p > build/evidence/settings.png
+tap_menu 78 50 sensitivity_plus
+# Back has been used once already, wait visibly rather than rely on old log.
+adb shell input tap "$((W*15/100))" "$((H*93/100))"
+sleep 4
+# Persistence: restart the isolated test app (not any personal device).
+adb shell am force-stop "$PKG"
+adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1
+for i in {1..20}; do
+  sleep 3
+  adb logcat -d > build/evidence/logcat.txt
+  if grep -q 'ARENA_PREFS_LOADED weapon=0 skin=1 sensitivity=1.1' build/evidence/logcat.txt; then break; fi
+done
+grep -q 'ARENA_PREFS_LOADED weapon=0 skin=1 sensitivity=1.1' build/evidence/logcat.txt
+sleep 5
 for i in {1..10}; do
-  adb shell input tap "$((W/2))" "$((H*62/100))"
+  adb shell input tap "$((W*20/100))" "$((H*64/100))"
   sleep 3
   adb logcat -d > build/evidence/logcat.txt
   if grep -q 'ARENA_MATCH_STARTED' build/evidence/logcat.txt; then break; fi
@@ -68,6 +104,7 @@ sleep 3
 adb exec-out screencap -p > build/evidence/plaza.png
 adb shell pidof "$PKG"
 adb logcat -d > build/evidence/logcat.txt
+grep -q 'ARENA_PREFS_SAVED weapon=0 skin=1' build/evidence/logcat.txt
 grep -q 'ARENA_AIM_CHANGED true' build/evidence/logcat.txt
 grep -q 'ARENA_WEAPON_SLOT 1' build/evidence/logcat.txt
 # Check game/runtime errors (not unrelated emulator/system app messages).

@@ -130,6 +130,7 @@ func use_baked(id:String,p:Vector3,angle:float,scale_:float) -> Node3D:
 				mat.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 				mat.roughness=.93
 				mat.metallic_specular=.12
+			if id=="rock": mat.albedo_color=Color("#b09a80")
 	return root
 
 func building(id:String,p:Vector3,angle:float,scale_:float,title:String,show_sign:=true,with_collision:=true) -> void:
@@ -364,18 +365,19 @@ func setup_world() -> void:
 	plane.size=Vector2(54,66)
 	var ground:=MeshInstance3D.new()
 	ground.mesh=plane
-	var mat:=ShaderMaterial.new()
-	mat.shader=load("res://assets/frontier_terrain.gdshader")
-	mat.set_shader_parameter("bricks",load("res://assets/plaza_bricks.jpg"))
-	mat.set_shader_parameter("sand",load("res://assets/frontier_sand.jpg"))
+	var mat:=StandardMaterial3D.new()
+	mat.albedo_texture=load("res://assets/frontier_ground_baked.jpg")
+	mat.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	mat.roughness=.96
+	mat.metallic_specular=.0
 	ground.material_override=mat
 	ground.set_meta("frontier_independent",true)
 	arena.add_child(ground)
 	# Shared middle square opens into flanks. Four asymmetric block corners.
-	building("saloon",Vector3(10.2,0,-12.2),0,.76,"COPPER SALOON")
-	building("store",Vector3(-10.1,0,-12.2),0,.72,"TRADING CO.")
-	building("hotel",Vector3(-10.1,0,12.3),180,.67,"RED ROCK HOTEL")
-	building("store",Vector3(10.1,0,12.3),180,.72,"GENERAL GOODS")
+	building("saloon",Vector3(10.2,0,-12.2),-90,.76,"COPPER SALOON")
+	building("store",Vector3(-10.1,0,-12.2),90,.72,"TRADING CO.")
+	building("hotel",Vector3(-10.1,0,12.3),90,.67,"RED ROCK HOTEL")
+	building("store",Vector3(10.1,0,12.3),-90,.72,"GENERAL GOODS")
 	tavern()
 	# East flank central workshop sits outside the lateral crossing at z≈0.
 	building("store",Vector3(12.1,0,1.3),-90,.54,"WORKSHOP")
@@ -417,10 +419,10 @@ func setup_world() -> void:
 		wall(Vector3(0,1.65,z),Vector3(52,3.3,.35),DARK_WOOD)
 	# Large ochre geology and water architecture on the horizon are culled
 	# separately. They sit beyond play bounds, no costly physics meshes.
-	use_baked("rock",Vector3(-27,0,-42),24,3.7)
-	use_baked("rock",Vector3(23,0,-47),-17,4.3)
-	use_baked("rock",Vector3(-36,0,36),-40,4.2)
-	use_baked("rock",Vector3(36,0,39),22,4.0)
+	use_baked("rock",Vector3(-33,0,-58),24,2.7)
+	use_baked("rock",Vector3(34,0,-65),-17,3.2)
+	use_baked("rock",Vector3(-42,0,48),-40,3.2)
+	use_baked("rock",Vector3(43,0,53),22,3.0)
 	piece("058",Vector3(-18,0,-35),0,Vector3.ONE*1.6)
 	piece("059",Vector3(17,0,-36),180,Vector3.ONE*1.6)
 	piece("056",Vector3(31,0,20),90)
