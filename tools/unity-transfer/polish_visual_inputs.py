@@ -29,7 +29,25 @@ p=transfer/'CopperCrossingWorld.gltf';j=load(p)
 g=material(j,'CopperCrossingGround')
 normal=texture(j,p,art/'ground_normal.jpg','ground_detail_normal.jpg')
 g['normalTexture']={'index':normal,'scale':.78}
-g['pbrMetallicRoughness']['roughnessFactor']=.85
+g['pbrMetallicRoughness']['roughnessFactor']=.88
+# Existing exact-world light map: red holds contact shading and green the
+# directional shadow. The glTF AO slot reads red only, so the real-time
+# directional shadow is not applied twice. No additional vertices or draw calls.
+contact=texture(j,p,source/'frontier_ground_light.png','ground_contact_linear.png')
+g['occlusionTexture']={'index':contact,'strength':1.0}
+# Bind the painted plank relief to all of the original near-field teal boards.
+# The image is baked from original albedo; no imported geometry changes.
+planks=texture(j,p,art/'teal_planks_normal.jpg','painted_planks_normal.jpg')
+painted=[]
+for m in j['materials']:
+    name=m.get('name','')
+    if name=='teal' or (name.startswith('teal') and name[4:].isdigit()):
+        m['normalTexture']={'index':planks,'scale':.72}
+        pbr=m['pbrMetallicRoughness'];pbr['roughnessFactor']=.91
+        pbr['baseColorFactor']=[.86,.94,.96,1.]
+        painted.append(name)
+assert painted, 'Missing near-field painted board materials'
+print('UNITY_SCENE_SURFACE_DEPTH_PASS',len(painted),'contact=red_only')
 for name in ['glass','glass2','glass3']:
     m=material(j,name)
     # Godot emits a sub-one emissive-strength extension; some import paths
@@ -46,9 +64,9 @@ for name in ['light','light2','light3']:
 # Near-field trim and canvas get neutral worn fabric/paint values, not the
 # same orange-brown value as the wooden structural pieces.
 for name in ['trim','trim2','trim3','trim4','trim5','trim6']:
-    m=material(j,name);m['pbrMetallicRoughness']['baseColorFactor']=[.94,.89,.82,1.]
+    m=material(j,name);m['pbrMetallicRoughness']['baseColorFactor']=[.77,.76,.72,1.]
 for name in ['canvas','canvas2']:
-    m=material(j,name);m['pbrMetallicRoughness']['baseColorFactor']=[.98,.93,.87,1.]
+    m=material(j,name);m['pbrMetallicRoughness']['baseColorFactor']=[1.,.98,.94,1.]
     m['pbrMetallicRoughness']['roughnessFactor']=.93
 save(p,j)
 

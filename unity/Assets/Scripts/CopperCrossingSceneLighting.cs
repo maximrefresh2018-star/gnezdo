@@ -23,10 +23,10 @@ public sealed class CopperCrossingSceneLighting : MonoBehaviour
         RenderSettings.ambientSkyColor=ambientSky;
         RenderSettings.ambientEquatorColor=ambientEquator;
         RenderSettings.ambientGroundColor=ambientGround;
-        RenderSettings.ambientIntensity=.76f;
+        RenderSettings.ambientIntensity=.70f;
         RenderSettings.fog=true;
         RenderSettings.fogMode=FogMode.Exponential;
         RenderSettings.fogColor=fogColor;
-        RenderSettings.fogDensity=.0027f;
+        RenderSettings.fogDensity=.005f;
     }
 }

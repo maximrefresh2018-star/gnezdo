@@ -1,5 +1,5 @@
 """Static project and converted asset preflight; does not claim Unity compilation."""
-import json, pathlib, sys
+import json, pathlib, sys, struct
 root=pathlib.Path(sys.argv[1]).resolve()
 unity=root/'unity'
 dep=json.loads((unity/'Packages/manifest.json').read_text())['dependencies']
@@ -11,7 +11,7 @@ guid=next(x.split(': ',1)[1] for x in mobile.splitlines() if x.startswith('guid:
 assert guid in settings
 t=unity/'Assets/Transfer'
 w=json.loads((t/'CopperCrossingWorld.gltf').read_text())
-assert len(w['meshes'])==750 and len(w['images'])==88 and len(w['materials'])==91
+assert len(w['meshes'])==750 and len(w['images'])==90 and len(w['materials'])==91
 assert len(json.loads((t/'CopperCrossingMetadata.json').read_text())['collision_boxes'])==124
 models=list(t.rglob('*.gltf'))
 assert len(models)==15
@@ -56,6 +56,24 @@ for prop in props:
 print('UNITY_DECORATIVE_FINISH_VERIFIED 5')
 
 assert w['materials'][0]['normalTexture']['index'] < len(w['textures'])
+contact=w['materials'][0]['occlusionTexture']['index']
+contact_file=t/w['images'][w['textures'][contact]['source']]['uri']
+assert contact_file.name=='ground_contact_linear.png'
+assert contact_file.read_bytes()==(root/'assets/frontier_ground_light.png').read_bytes()
+# The ground's authored 54×66 metre UV layout aligns exactly with the
+# existing world-space contact map. Reject flipped or offset occlusion.
+raw=(t/'CopperCrossingWorld.bin').read_bytes()
+ground=next(p for m in w['meshes'] for p in m['primitives'] if p.get('material')==0)
+def ground_attr(semantic,n):
+    a=w['accessors'][ground['attributes'][semantic]];v=w['bufferViews'][a['bufferView']]
+    stride=v.get('byteStride',n*4);base=v.get('byteOffset',0)+a.get('byteOffset',0)
+    return [struct.unpack_from('<'+'f'*n,raw,base+i*stride) for i in range(a['count'])]
+for (x,y,z),(u,v) in zip(ground_attr('POSITION',3),ground_attr('TEXCOORD_0',2)):
+    assert abs(u-(x+27)/54)<.00001 and abs(v-(z+33)/66)<.00001
+
+painted=[m for m in w['materials'] if m.get('name')=='teal' or (m.get('name','').startswith('teal') and m['name'][4:].isdigit())]
+assert painted and all(w['images'][w['textures'][m['normalTexture']['index']]['source']]['uri'].endswith('painted_planks_normal.jpg') for m in painted)
+print('UNITY_SCENE_DEPTH_VERIFIED',len(painted))
 for name in ['glass','glass2','glass3']:
     mat=next(m for m in w['materials'] if m.get('name')==name)
     assert mat['emissiveTexture']['index']==mat['pbrMetallicRoughness']['baseColorTexture']['index']

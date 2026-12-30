@@ -39,10 +39,12 @@ jobs:
           bash -n tools/unity-transfer/uba-prebuild.sh
           # Invoke exactly the hook used by Unity Build Automation.
           bash unity/prepare-transfer.sh 2>&1 | tee unity-preflight.log
-          grep -q '^UNITY_INPUT_PREFLIGHT_PASS 15 750 88' unity-preflight.log
+          grep -q '^UNITY_INPUT_PREFLIGHT_PASS 15 750 90' unity-preflight.log
           grep -q '^UNITY_CHARACTER_DETAIL_PASS 2 detail_models 2 compatible_lods 2 continuous_arms' unity-preflight.log
           grep -q '^UNITY_DECORATIVE_FINISH_PASS 5 variants geometry_unchanged=true' unity-preflight.log
           grep -q '^UNITY_DECORATIVE_FINISH_VERIFIED 5' unity-preflight.log
+          grep -q '^UNITY_SCENE_SURFACE_DEPTH_PASS .* contact=red_only' unity-preflight.log
+          grep -q '^UNITY_SCENE_DEPTH_VERIFIED ' unity-preflight.log
           grep -q '^UNITY_GAMEPLAY_GRAPH_PASS 244 4 4' unity-preflight.log
           grep -q '^UNITY_INPUT_READY' unity-preflight.log
       - uses: actions/upload-artifact@v4

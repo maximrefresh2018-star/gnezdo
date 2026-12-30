@@ -41,6 +41,23 @@ namespace CopperCrossingTests
             var type=GetTypeFrom("CopperCrossingMatch","Assembly-CSharp");
             return (Component)UnityEngine.Object.FindObjectOfType(type);
         }
+        static void PressActualButton(string panel,string label)
+        {
+            var group=GameObject.Find(panel);Assert.That(group,Is.Not.Null,"Panel inactive: "+panel);
+            var child=group.transform.Find(label);Assert.That(child,Is.Not.Null,"Button missing: "+label);
+            var button=child.GetComponent("Button");Assert.That(button,Is.Not.Null,"Not a native UI button: "+label);
+            var clicks=button.GetType().GetProperty("onClick").GetValue(button);
+            clicks.GetType().GetMethod("Invoke",Type.EmptyTypes).Invoke(clicks,null);
+        }
+        static void RuntimeFrame(string id)
+        {
+#if UNITY_EDITOR
+            try{
+                GetTypeFrom("CopperCrossingRenderEvidence","Assembly-CSharp-Editor")
+                    .GetMethod("CaptureRuntimeHud",BindingFlags.Public|BindingFlags.Static).Invoke(null,new object[]{id});
+            }catch(Exception e){Debug.LogWarning("UNITY_RUNTIME_HUD_CAPTURE_REVIEW "+id+" "+e.GetBaseException().Message);}
+#endif
+        }
         [UnityTest,Timeout(120000)]
         public IEnumerator RealArenaBootsAndRunsOfflineMatch()
         {
@@ -65,8 +82,26 @@ namespace CopperCrossingTests
             var player=Prop<Component>(match,"Player");Assert.That(player,Is.Not.Null,"Local player was not initialized");
             int blue=1,orange=0;foreach(Component b in bots){if(Field<int>(b,"team")==0)blue++;else orange++;}
             Assert.That(blue,Is.EqualTo(4));Assert.That(orange,Is.EqualTo(4));
-            Call(match,"StartRound",true);yield return null;
-            Assert.That(Prop<bool>(match,"InMatch"),Is.True);Assert.That(GameObject.Find("Match"),Is.Not.Null,"Match HUD did not activate");
+            RuntimeFrame("runtime_home");
+            PressActualButton("Home","SETTINGS / STYLE");yield return null;
+            Assert.That(GameObject.Find("Settings"),Is.Not.Null);
+            int skinBefore=Prop<int>(match,"SkinIndex");
+            PressActualButton("Settings","NEXT STYLE");yield return null;
+            Assert.That(Prop<int>(match,"SkinIndex"),Is.EqualTo((skinBefore+1)%4));
+            RuntimeFrame("runtime_style");
+            for(int i=0;i<3;i++)PressActualButton("Settings","NEXT STYLE");
+            Assert.That(Prop<int>(match,"SkinIndex"),Is.EqualTo(skinBefore));
+            PressActualButton("Settings","BACK");yield return null;
+            PressActualButton("Home","CONTROL POINT");yield return null;
+            Assert.That(Prop<bool>(match,"InMatch"),Is.True);
+            Debug.Log("COPPER_NATIVE_UI_PASS home=true settings=true style=true start=true");Assert.That(GameObject.Find("Match"),Is.Not.Null,"Match HUD did not activate");
+            var matchPanel=GameObject.Find("Match");
+            foreach(var label in new[]{"≡","◎","PULSE","↻","+"}){
+                var icon=matchPanel.transform.Find(label+"/Native icon");Assert.That(icon,Is.Not.Null,"Missing generated glyph for "+label);
+                var image=icon.GetComponent("Image");Assert.That(image,Is.Not.Null);
+                Assert.That(image.GetType().GetProperty("sprite").GetValue(image),Is.Not.Null);
+            }
+            Debug.Log("COPPER_NATIVE_HUD_GLYPHS_PASS 5");
             Assert.That(Prop<int>(match,"Ammo"),Is.EqualTo(27));Assert.That(Prop<int>(match,"Reserve"),Is.EqualTo(95));
             Assert.That(Field<float>(player,"health"),Is.EqualTo(1000));
             var starts=new Vector3[bots.Length];for(int i=0;i<bots.Length;i++)starts[i]=((Component)bots.GetValue(i)).transform.position;
@@ -89,6 +124,7 @@ namespace CopperCrossingTests
             Assert.That(maxX[0]-minX[0],Is.GreaterThan(2.5f),"Blue bots bunched into one lane");
             Assert.That(maxX[1]-minX[1],Is.GreaterThan(2.5f),"Orange bots bunched into one lane");
             Debug.Log($"COPPER_OPENING_SPACING blue_width={maxX[0]-minX[0]:F2} orange_width={maxX[1]-minX[1]:F2}");
+            RuntimeFrame("runtime_match");
             Call(match,"TogglePause");yield return null;
             Assert.That(Prop<bool>(match,"Paused"),Is.True);Assert.That(GameObject.Find("Pause"),Is.Not.Null);
             float frozen=Prop<float>(match,"Remaining");for(int f=0;f<3;f++)yield return null;

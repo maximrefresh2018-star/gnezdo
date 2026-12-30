@@ -155,6 +155,7 @@ public static class CopperCrossingScene
             obj.isStatic=true;
         }
         Environment(root.transform,metadata);
+        AddSaloonCurtains(root.transform,meshes);
         var positions = new[] {
             new Vector3(1.7f,.015f,4.2f),new Vector3(-4.1f,.015f,6.3f),new Vector3(-6.1f,.015f,-2.5f),
             new Vector3(-.6f,.015f,-.5f),new Vector3(4.0f,.015f,-6),new Vector3(-3.5f,.015f,-9),new Vector3(10,.015f,-8)
@@ -241,6 +242,58 @@ public static class CopperCrossingScene
         return scene;
     }
 
+    // Original soft drapery gives the walkable saloon entry an architectural
+    // frame without altering its walls, doorway collision or navigation.
+    // One static mesh and one shared material (no animated cloth simulation).
+    static void AddSaloonCurtains(Transform root,MeshRenderer[] worldMeshes)
+    {
+        var original=worldMeshes.SelectMany(r=>r.sharedMaterials).FirstOrDefault(m=>m&&m.name.Equals("cloth",StringComparison.OrdinalIgnoreCase));
+        var shader=Shader.Find("Universal Render Pipeline/Lit");
+        if(!shader)throw new InvalidDataException("Missing scenery fabric shader");
+        var textile=new Material(shader);textile.name="Weathered burgundy portico drapery";
+        textile.SetColor("_BaseColor",Hex("#923f36"));textile.SetFloat("_Smoothness",.22f);textile.SetFloat("_Cull",0);
+        if(original){
+            Texture t=null;
+            if(original.HasProperty("baseColorTexture"))t=original.GetTexture("baseColorTexture");
+            if(!t&&original.HasProperty("_BaseMap"))t=original.GetTexture("_BaseMap");
+            if(t)textile.SetTexture("_BaseMap",t);
+        }
+        var vertices=new System.Collections.Generic.List<Vector3>();
+        var uv=new System.Collections.Generic.List<Vector2>();
+        var indices=new System.Collections.Generic.List<int>();
+        var origin=new Vector3(10.8f,0,-4.8f);var rotation=Quaternion.Euler(0,-58,0);
+        void Grid(int nx,int ny,Func<float,float,Vector3> point)
+        {
+            int start=vertices.Count;
+            for(int y=0;y<=ny;y++)for(int x=0;x<=nx;x++){
+                float u=(float)x/nx,v=(float)y/ny;
+                vertices.Add(ConvertPoint(origin+rotation*(point(u,v)*.92f)));uv.Add(new Vector2(u,v));
+            }
+            for(int y=0;y<ny;y++)for(int x=0;x<nx;x++){
+                int a=start+y*(nx+1)+x,b=a+1,c=a+nx+1,d=c+1;
+                indices.AddRange(new[]{a,c,b,b,c,d});
+            }
+        }
+        // Hanging folds turn in toward the post, never into the walk lane.
+        foreach(int side in new[]{-1,1})Grid(16,12,(u,v)=>{
+            float tie=Mathf.Exp(-Mathf.Pow((v-.46f)/.22f,2));
+            float width=Mathf.Lerp(.54f,.29f,tie);
+            float x=side*(1.38f+(u-.18f)*width+tie*.12f);
+            float y=2.68f-v*1.67f+.06f*Mathf.Sin(u*Mathf.PI*2)*v*v;
+            float z=2.91f+.08f*Mathf.Sin(u*Mathf.PI*7)*(1-.40f*tie)+.055f*Mathf.Sin(v*3.1f);
+            return new Vector3(x,y,z);
+        });
+        // Narrow curved header folds above the head-clearance line.
+        Grid(24,5,(u,v)=>new Vector3(Mathf.Lerp(-1.65f,1.65f,u),2.82f-v*(.12f+.10f*Mathf.Sin(Mathf.PI*u)),2.94f+.055f*Mathf.Sin(u*19f)*v));
+        var mesh=new Mesh{name="Copper Saloon folded textile"};mesh.SetVertices(vertices);mesh.SetUVs(0,uv);mesh.SetTriangles(indices,0);mesh.RecalculateNormals();mesh.RecalculateBounds();
+        string path=Generated+"PorticoDrapery.asset";var old=AssetDatabase.LoadAssetAtPath<Mesh>(path);
+        if(old){EditorUtility.CopySerialized(mesh,old);UnityEngine.Object.DestroyImmediate(mesh);mesh=old;}else AssetDatabase.CreateAsset(mesh,path);
+        var obj=new GameObject("Saloon folded entry drapery");obj.transform.SetParent(root,false);obj.isStatic=true;
+        obj.AddComponent<MeshFilter>().sharedMesh=mesh;
+        var renderer=obj.AddComponent<MeshRenderer>();renderer.sharedMaterial=SaveMaterial("PorticoDrapery.mat",textile);renderer.shadowCastingMode=ShadowCastingMode.Off;renderer.receiveShadows=true;
+        Debug.Log($"UNITY_SCENE_DRAPERY_READY vertices={vertices.Count} triangles={indices.Count/3}");
+    }
+
     static void Environment(Transform root, Metadata data)
     {
         var shader=Shader.Find("Skybox/Panoramic");
@@ -251,9 +304,9 @@ public static class CopperCrossingScene
         var lighting=root.gameObject.AddComponent<CopperCrossingSceneLighting>();
         lighting.skybox=SaveMaterial("FrontierSky.mat",sky);
         lighting.ambientSky=Hex("#bdcfe8");
-        lighting.ambientEquator=Hex("#a49488");
-        lighting.ambientGround=Hex("#72523d");
-        lighting.fogColor=Hex("#c3b4a1");
+        lighting.ambientEquator=Hex("#a09e9c");
+        lighting.ambientGround=Hex("#604a40");
+        lighting.fogColor=Hex("#c5b8b2");
 
         var sun=new GameObject("Late afternoon");
         sun.transform.SetParent(root,false);
@@ -263,8 +316,8 @@ public static class CopperCrossingScene
         sun.transform.rotation=Quaternion.LookRotation(dir);
         var light=sun.AddComponent<Light>();
         light.type=LightType.Directional;
-        light.color=Hex("#ffe7ca");
-        light.intensity=1.62f;
+        light.color=Hex("#ffe1bf");
+        light.intensity=1.47f;
         light.shadows=LightShadows.Soft;
         light.shadowStrength=.94f;
         light.shadowBias=.05f;
@@ -284,7 +337,7 @@ public static class CopperCrossingScene
             var lamp=glow.AddComponent<Light>();
             lamp.type=LightType.Point;
             lamp.color=Hex("#ffb75a");
-            lamp.intensity=1.5f;
+            lamp.intensity=2.2f;
             lamp.range=4.2f;
             lamp.shadows=LightShadows.None;
         }
@@ -310,8 +363,8 @@ public static class CopperCrossingScene
             AssetDatabase.AddObjectToAsset(grade,profile);
         }
         grade.postExposure.Override(.12f);
-        grade.contrast.Override(17f);
-        grade.saturation.Override(12f);
+        grade.contrast.Override(22f);
+        grade.saturation.Override(9f);
         if(!profile.TryGet(out Bloom bloom))
         {
             bloom=profile.Add<Bloom>(true);

@@ -48,6 +48,39 @@ public static class CopperCrossingRenderEvidence
         }
     }
 
+    // Called only by the actual PlayMode test. The original, live Canvas and
+    // its actual text/actions are captured, not a separately drawn UI mockup.
+    // Temporarily bind the overlay canvas to the capture camera so a batch
+    // URP camera render includes it without relying on WaitForEndOfFrame.
+    public static void CaptureRuntimeHud(string id)
+    {
+        if(!Application.isPlaying||!id.StartsWith("runtime_",StringComparison.Ordinal))
+            throw new InvalidOperationException("Runtime HUD QA requires PlayMode");
+        var camera=Camera.main;
+        var hud=GameObject.Find("Copper HUD");
+        var canvas=hud?hud.GetComponent<Canvas>():null;
+        if(!camera||!canvas)throw new InvalidDataException("Real HUD or camera missing");
+        var oldMode=canvas.renderMode;var oldCamera=canvas.worldCamera;
+        var oldDistance=canvas.planeDistance;var oldTarget=camera.targetTexture;
+        var oldActive=RenderTexture.active;
+        var target=new RenderTexture(Width,Height,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);
+        var pixels=new Texture2D(Width,Height,TextureFormat.RGB24,false,false);
+        try{
+            if(!target.Create())throw new IOException("Runtime frame allocation failed");
+            camera.targetTexture=target;
+            canvas.renderMode=RenderMode.ScreenSpaceCamera;canvas.worldCamera=camera;
+            canvas.planeDistance=Mathf.Max(camera.nearClipPlane+.05f,.14f);
+            Canvas.ForceUpdateCanvases();
+            Render(camera,target,pixels,id);
+            Debug.Log("UNITY_RUNTIME_HUD_CAPTURED "+id);
+        }finally{
+            canvas.renderMode=oldMode;canvas.worldCamera=oldCamera;canvas.planeDistance=oldDistance;
+            camera.targetTexture=oldTarget;RenderTexture.active=oldActive;
+            Canvas.ForceUpdateCanvases();target.Release();
+            UnityEngine.Object.Destroy(target);UnityEngine.Object.Destroy(pixels);
+        }
+    }
+
     static void CaptureIndividualCharacters(Camera camera,RenderTexture target,Texture2D pixels)
     {
         var match=UnityEngine.Object.FindFirstObjectByType<CopperCrossingMatch>();
