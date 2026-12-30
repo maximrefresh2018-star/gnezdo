@@ -26,8 +26,8 @@ for f in frontier_sky_baked.jpg frontier_ground_color.jpg frontier_ground_light.
 done
 cp "$ROOT"/assets/*LICENSE.txt "$OUT/Licenses/"
 find "$ROOT/assets/sfx" -maxdepth 1 -type f -name '*.wav' -exec cp {} "$OUT/SFX/" \;
-PYTHON=python3
-command -v "$PYTHON" >/dev/null 2>&1 || PYTHON=python
+PYTHON="${ARENA_PYTHON:-python3}"
+if ! "$PYTHON" -c 'import sys; assert sys.version_info >= (3,9)' >/dev/null 2>&1; then PYTHON=python; fi
 "$PYTHON" - "$GODOT_OUT" <<'PY'
 import json,struct,pathlib,sys
 out=pathlib.Path(sys.argv[1])

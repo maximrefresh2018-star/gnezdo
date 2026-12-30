@@ -7,22 +7,43 @@ permissions:
   contents: read
 jobs:
   transfer:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Emulate native Git CRLF checkout and verify shell source LF
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config core.autocrlf true
+          git checkout-index --force --all
+          python - <<'PY'
+          from pathlib import Path
+          for p in (Path('unity/prepare-transfer.sh'), *Path('tools/unity-transfer').glob('*.sh')):
+              assert b'\r' not in p.read_bytes(), str(p)
+              print('LF_CHECK_PASS', p)
+          PY
       - name: Validate source and transfer original geometry and textures
         shell: bash
         run: |
           set -euo pipefail
+          bash -n unity/prepare-transfer.sh
           bash -n tools/unity-transfer/package.sh
           bash -n tools/unity-transfer/uba-prebuild.sh
-          bash tools/unity-transfer/uba-prebuild.sh 2>&1 | tee unity-preflight.log
+          # Invoke exactly the hook used by Unity Build Automation.
+          bash unity/prepare-transfer.sh 2>&1 | tee unity-preflight.log
           grep -q '^UNITY_INPUT_PREFLIGHT_PASS 13 750 87' unity-preflight.log
           grep -q '^UNITY_INPUT_READY' unity-preflight.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: unity-preflight-log
+          name: unity-preflight-log-${{ matrix.os }}
           path: unity-preflight.log
           retention-days: 7

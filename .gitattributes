@@ -1,0 +1,6 @@
+# Cloud builders use native Windows Git with autocrlf enabled. Cygwin and
+# Git Bash scripts must retain LF even on those checkouts.
+*.sh text eol=lf
+*.py text eol=lf
+*.gd text eol=lf
+*.cs text eol=lf
