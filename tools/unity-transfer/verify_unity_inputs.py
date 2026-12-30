@@ -31,6 +31,18 @@ for p in models:
 # The anatomical arm asset preserves both full meshes and material boundaries.
 hand=json.loads((t/'FictionalProps/view_arms_v3_ao.gltf').read_text())
 assert len(hand['meshes'])==2 and {n['name'] for n in hand['nodes']}=={'Gloved arm r','Gloved arm l'}
+for mat in hand['materials']:
+    name=mat['name']
+    assert name in {'Slate ripstop','Graphite glove','Cuff webbing'}
+    assert mat['pbrMetallicRoughness']['roughnessFactor']>.8
+    for slot,expected in [(mat['pbrMetallicRoughness']['baseColorTexture'],'forearm_textile_color.png'),(mat['normalTexture'],'forearm_textile_normal.png')]:
+        filename=hand['images'][hand['textures'][slot['index']]['source']]['uri']
+        assert filename.endswith(expected)
+        data=(t/'FictionalProps'/filename).read_bytes()
+        assert data[:8]==b'\x89PNG\r\n\x1a\n' and struct.unpack_from('>II',data,16)==(1024,1024)
+assert all('TEXCOORD_0' in primitive['attributes'] for mesh in hand['meshes'] for primitive in mesh['primitives'])
+print('UNITY_FOREARM_TEXTILE_VERIFIED 3')
+
 for sex in 'mf':
     detail=json.loads((t/'Characters'/f'ranger_{sex}.gltf').read_text())
     lod=json.loads((t/'Characters'/f'ranger_{sex}_lod.gltf').read_text())

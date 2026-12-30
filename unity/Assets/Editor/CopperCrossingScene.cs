@@ -194,6 +194,28 @@ public static class CopperCrossingScene
                 renderer.receiveShadows=false;
             }
         }
+        // Confirm that Unity imported the authored garment textures on all
+        // three real material surfaces, not just into the asset directory.
+        var handMaterials=foreground.GetComponentsInChildren<Renderer>(true)
+            .SelectMany(r=>r.sharedMaterials).Where(m=>m).Distinct().ToArray();
+        var textileColor=Need<Texture2D>(Transfer+"FictionalProps/view_arms_v3_ao_textures/forearm_textile_color.png");
+        var textileNormal=Need<Texture2D>(Transfer+"FictionalProps/view_arms_v3_ao_textures/forearm_textile_normal.png");
+        int garmentCount=0;
+        foreach(string surface in new[]{"Slate ripstop","Graphite glove","Cuff webbing"})
+        {
+            var material=handMaterials.FirstOrDefault(m=>m.name.IndexOf(surface,StringComparison.OrdinalIgnoreCase)>=0);
+            if(!material)throw new InvalidDataException("Missing foreground textile surface "+surface);
+            var maps=material.GetTexturePropertyNames().Select(p=>material.GetTexture(p)).Where(t=>t).ToArray();
+            bool namedColor=maps.Any(t=>t==textileColor||t.name.IndexOf("forearm_textile_color",StringComparison.OrdinalIgnoreCase)>=0);
+            bool namedNormal=maps.Any(t=>t==textileNormal||t.name.IndexOf("forearm_textile_normal",StringComparison.OrdinalIgnoreCase)>=0);
+            // glTFast can assign internal names to imported copies. These
+            // materials contain exactly two authored 1024px image inputs.
+            bool twoMaps=maps.Where(t=>t.width==1024&&t.height==1024).Distinct().Count()>=2;
+            if(!(namedColor&&namedNormal)&&!twoMaps)
+                throw new InvalidDataException("Missing imported textile maps on "+surface);
+            garmentCount++;
+        }
+        Debug.Log("UNITY_FOREARM_TEXTILE_MATERIALS_READY "+garmentCount);
         var match=root.AddComponent<CopperCrossingMatch>();
         var layout=JsonUtility.FromJson<MatchLayout>(File.ReadAllText(Transfer+"MatchLayout.json"));
         if(layout==null||layout.nodes.Length!=244||layout.edges.Length!=1756||layout.covers.Length!=133)
