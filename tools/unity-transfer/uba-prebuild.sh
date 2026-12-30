@@ -56,14 +56,17 @@ bash "$ROOT/tools/unity-transfer/package.sh" "$DEST"
 DEST_NATIVE="$DEST"
 SCRIPT_NATIVE="$ROOT/tools/unity-transfer/externalize_textures.py"
 VERIFY_SCRIPT="$ROOT/tools/unity-transfer/verify_unity_inputs.py"
+POLISH_SCRIPT="$ROOT/tools/unity-transfer/polish_visual_inputs.py"
 VERIFY_ROOT="$ROOT"
 case "$os" in
  CYGWIN*|MSYS*|MINGW*)
   DEST_NATIVE="$(cygpath -am "$DEST")"
   SCRIPT_NATIVE="$(cygpath -am "$SCRIPT_NATIVE")"
   VERIFY_SCRIPT="$(cygpath -am "$VERIFY_SCRIPT")"
+  POLISH_SCRIPT="$(cygpath -am "$POLISH_SCRIPT")"
   VERIFY_ROOT="$(cygpath -am "$ROOT")";;
 esac
 "$ARENA_PYTHON" "$SCRIPT_NATIVE" "$DEST_NATIVE"
+"$ARENA_PYTHON" "$POLISH_SCRIPT" "$VERIFY_ROOT"
 "$ARENA_PYTHON" "$VERIFY_SCRIPT" "$VERIFY_ROOT"
 echo "UNITY_INPUT_READY $DEST"

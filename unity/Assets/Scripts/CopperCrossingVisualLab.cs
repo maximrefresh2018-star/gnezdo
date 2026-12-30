@@ -16,13 +16,13 @@ public sealed class CopperCrossingVisualLab : MonoBehaviour
         Vector3 dir=new Vector3(Mathf.Sin(y)*Mathf.Cos(p),Mathf.Sin(p),-Mathf.Cos(y)*Mathf.Cos(p));
         t.rotation=Quaternion.LookRotation(dir,Vector3.up);
     }
-    public static void SetPlazaPose(Transform t) => Pose(t,new Vector3(-2.2f,1.72f,6.4f),-.40f*Mathf.Rad2Deg,.025f*Mathf.Rad2Deg);
+    public static void SetPlazaPose(Transform t) => Pose(t,new Vector3(-3f,1.72f,9f),-.30f*Mathf.Rad2Deg,.025f*Mathf.Rad2Deg);
     void Start() { Application.targetFrameRate=60; Screen.sleepTimeout=SleepTimeout.NeverSleep; SetView(0); }
     void SetView(int value)
     {
         view=(value+3)%3;
         if(view==0) SetPlazaPose(transform);
-        else if(view==1) Pose(transform,new Vector3(1f,1.72f,5.9f),-.55f*Mathf.Rad2Deg,.025f*Mathf.Rad2Deg);
+        else if(view==1) Pose(transform,new Vector3(-1.1f,1.72f,6.5f),-.47f*Mathf.Rad2Deg,.025f*Mathf.Rad2Deg);
         else Pose(transform,new Vector3(17.5f,1.72f,-7f),-.24f*Mathf.Rad2Deg,.02f*Mathf.Rad2Deg);
         if(foreground) foreground.SetActive(true);
         yaw=transform.eulerAngles.y;

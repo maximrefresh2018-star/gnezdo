@@ -11,7 +11,7 @@ guid=next(x.split(': ',1)[1] for x in mobile.splitlines() if x.startswith('guid:
 assert guid in settings
 t=unity/'Assets/Transfer'
 w=json.loads((t/'CopperCrossingWorld.gltf').read_text())
-assert len(w['meshes'])==750 and len(w['images'])==87 and len(w['materials'])==91
+assert len(w['meshes'])==750 and len(w['images'])==88 and len(w['materials'])==91
 assert len(json.loads((t/'CopperCrossingMetadata.json').read_text())['collision_boxes'])==124
 models=list(t.rglob('*.gltf'))
 assert len(models)==13
@@ -28,4 +28,9 @@ for p in models:
     if p.stem.startswith('ranger_'):
         assert {'Ready','Walk','Stride'}<={a['name'] for a in d['animations']}
         assert d.get('skins')
+assert w['materials'][0]['normalTexture']['index'] < len(w['textures'])
+for name in ['glass','glass2','glass3']:
+    mat=next(m for m in w['materials'] if m.get('name')==name)
+    assert mat['emissiveTexture']['index']==mat['pbrMetallicRoughness']['baseColorTexture']['index']
+    assert 'KHR_materials_emissive_strength' not in mat.get('extensions',{})
 print('UNITY_INPUT_PREFLIGHT_PASS',len(models),len(w['meshes']),len(w['images']))

@@ -119,8 +119,8 @@ public static class CopperCrossingScene
         }
         Environment(root.transform,metadata);
         var positions = new[] {
-            new Vector3(-2.1f,.12f,4.1f),new Vector3(3,.12f,2.1f),new Vector3(-5,.12f,-.5f),
-            new Vector3(.8f,.12f,-.4f),new Vector3(4,.12f,-6),new Vector3(-3.5f,.12f,-9),new Vector3(10,.12f,-8)
+            new Vector3(1.7f,.015f,4.2f),new Vector3(-4.1f,.015f,6.3f),new Vector3(-6.1f,.015f,-2.5f),
+            new Vector3(-.6f,.015f,-.5f),new Vector3(4.0f,.015f,-6),new Vector3(-3.5f,.015f,-9),new Vector3(10,.015f,-8)
         };
         for(int i=0;i<positions.Length;i++) AddRanger(root.transform,positions[i],i);
         var camObj=new GameObject("Player-height camera");
@@ -140,14 +140,14 @@ public static class CopperCrossingScene
         // Only the fictional game-art objects and the original hand mesh, never primitives.
         var foreground=new GameObject("First person visual composition");
         foreground.transform.SetParent(camera.transform,false);
-        foreground.transform.localPosition = new Vector3(.41f,-.245f,.68f);
-        foreground.transform.localRotation = Quaternion.Euler(0,-19,0);
+        foreground.transform.localPosition = new Vector3(.43f,-.32f,.74f);
+        foreground.transform.localRotation = Quaternion.Euler(0,-13,0);
         foreach(string name in new[]{"emitter_carbine_v3_ao.gltf","view_arms_v3_ao.gltf"})
         {
             var obj=Model("FictionalProps/"+name,foreground.transform,name);
             obj.transform.localPosition=new Vector3(0,0,.08f);
             obj.transform.localRotation=Quaternion.identity;
-            obj.transform.localScale=Vector3.one*.88f;
+            obj.transform.localScale=Vector3.one*.84f;
             foreach(var renderer in obj.GetComponentsInChildren<Renderer>(true))
             {
                 renderer.shadowCastingMode=ShadowCastingMode.Off;
@@ -177,17 +177,17 @@ public static class CopperCrossingScene
         if(!shader) throw new InvalidOperationException("Panoramic sky shader unavailable");
         var sky = new Material(shader);
         sky.SetTexture("_MainTex",Need<Texture2D>(Transfer+"Environment/frontier_sky_baked.jpg"));
-        sky.SetFloat("_Exposure",.92f);
+        sky.SetFloat("_Exposure",1.14f);
         RenderSettings.skybox=SaveMaterial("FrontierSky.mat",sky);
         RenderSettings.ambientMode=AmbientMode.Trilight;
-        RenderSettings.ambientSkyColor=Hex("#b9c9e2");
-        RenderSettings.ambientEquatorColor=Hex("#9c8b7f");
-        RenderSettings.ambientGroundColor=Hex("#5d4533");
-        RenderSettings.ambientIntensity=.70f;
+        RenderSettings.ambientSkyColor=Hex("#bdcfe8");
+        RenderSettings.ambientEquatorColor=Hex("#b69d86");
+        RenderSettings.ambientGroundColor=Hex("#72523d");
+        RenderSettings.ambientIntensity=.84f;
         RenderSettings.fog=true;
         RenderSettings.fogMode=FogMode.Exponential;
         RenderSettings.fogColor=Hex("#c3b4a1");
-        RenderSettings.fogDensity=.0045f;
+        RenderSettings.fogDensity=.0027f;
 
         var sun=new GameObject("Late afternoon");
         sun.transform.SetParent(root,false);
@@ -197,13 +197,30 @@ public static class CopperCrossingScene
         sun.transform.rotation=Quaternion.LookRotation(dir);
         var light=sun.AddComponent<Light>();
         light.type=LightType.Directional;
-        light.color=Hex("#ffe7d4");
-        light.intensity=1.30f;
+        light.color=Hex("#ffe0b9");
+        light.intensity=1.75f;
         light.shadows=LightShadows.Soft;
-        light.shadowStrength=.85f;
+        light.shadowStrength=.94f;
         light.shadowBias=.05f;
         light.shadowNormalBias=.3f;
         RenderSettings.sun=light;
+        // Actual saloon chandelier/lamp locations from the authored map model.
+        // No additional shadow-casting lights; four local lights are bounded.
+        var saloonBase=new Vector3(10.8f,0,-4.8f);
+        var saloonTurn=Quaternion.Euler(0,-58,0);
+        foreach(var local in new[]{new Vector3(0,2.45f,.75f),new Vector3(0,2.45f,-2.7f),
+                                  new Vector3(-3.15f,2.35f,4.45f),new Vector3(3.15f,2.35f,4.45f)})
+        {
+            var glow=new GameObject("Saloon warm lantern bounce");
+            glow.transform.SetParent(root,false);
+            glow.transform.position=ConvertPoint(saloonBase+saloonTurn*(local*.92f));
+            var lamp=glow.AddComponent<Light>();
+            lamp.type=LightType.Point;
+            lamp.color=Hex("#ffb75a");
+            lamp.intensity=1.5f;
+            lamp.range=4.2f;
+            lamp.shadows=LightShadows.None;
+        }
         var volume=new GameObject("Color grading: warm frontier");
         volume.transform.SetParent(root,false);
         var component=volume.AddComponent<Volume>();
@@ -225,16 +242,16 @@ public static class CopperCrossingScene
             grade=profile.Add<ColorAdjustments>(true);
             AssetDatabase.AddObjectToAsset(grade,profile);
         }
-        grade.postExposure.Override(.05f);
-        grade.contrast.Override(12f);
-        grade.saturation.Override(7f);
+        grade.postExposure.Override(.19f);
+        grade.contrast.Override(17f);
+        grade.saturation.Override(12f);
         if(!profile.TryGet(out Bloom bloom))
         {
             bloom=profile.Add<Bloom>(true);
             AssetDatabase.AddObjectToAsset(bloom,profile);
         }
-        bloom.threshold.Override(1.15f);
-        bloom.intensity.Override(.16f);
+        bloom.threshold.Override(1.22f);
+        bloom.intensity.Override(.20f);
         component.sharedProfile=profile;
         EditorUtility.SetDirty(profile);
     }
@@ -266,9 +283,10 @@ public static class CopperCrossingScene
         // GLTFast supplies animation clips; use the actual Ready pose, not a generic stand-in.
         var clips=AssetDatabase.LoadAllAssetsAtPath(Transfer+"Characters/ranger_"+variant+".gltf").OfType<AnimationClip>().ToArray();
         if(clips.Length<3) throw new InvalidDataException("Imported animation clips missing for "+variant);
-        var clip=clips.FirstOrDefault(x=>x.name.IndexOf("Ready",StringComparison.OrdinalIgnoreCase)>=0);
-        if(!clip) throw new InvalidDataException("Ready pose not imported");
-        clip.SampleAnimation(obj,.18f);
+        string pose=(index==0||index==1||index==3)?"Stride":"Ready";
+        var clip=clips.FirstOrDefault(x=>x.name.IndexOf(pose,StringComparison.OrdinalIgnoreCase)>=0);
+        if(!clip) throw new InvalidDataException("Expected pose not imported: "+pose);
+        clip.SampleAnimation(obj,index % 2 == 0 ? .14f : .29f);
         var emitter=Model("FictionalProps/emitter_carbine_v3_lod.gltf",obj.transform,"Original game prop");
         emitter.transform.localPosition=new Vector3(-.10f, male?1.24f:1.18f,-.36f);
         emitter.transform.localScale=Vector3.one*.62f;

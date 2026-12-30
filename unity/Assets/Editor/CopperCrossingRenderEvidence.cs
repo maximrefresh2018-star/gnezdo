@@ -31,8 +31,8 @@ public static class CopperCrossingRenderEvidence
             if(!target.Create()) throw new IOException("Unable to allocate visual QA render texture.");
             CopperCrossingVisualLab.SetPlazaPose(camera.transform);
             Render(camera,target,pixels,"plaza");
-            camera.transform.position = new Vector3(-1f,1.72f,5.9f);
-            camera.transform.rotation = Quaternion.LookRotation(new Vector3(-Mathf.Sin(.55f)*Mathf.Cos(.025f),Mathf.Sin(.025f),-Mathf.Cos(.55f)*Mathf.Cos(.025f)),Vector3.up);
+            camera.transform.position = new Vector3(1.1f,1.72f,6.5f);
+            camera.transform.rotation = Quaternion.LookRotation(new Vector3(-Mathf.Sin(.47f)*Mathf.Cos(.025f),Mathf.Sin(.025f),-Mathf.Cos(.47f)*Mathf.Cos(.025f)),Vector3.up);
             Render(camera,target,pixels,"plaza_alt");
             Debug.Log("UNITY_EDITOR_RENDER_EVIDENCE_PASS 2");
         }
@@ -53,7 +53,10 @@ public static class CopperCrossingRenderEvidence
         var request=new UniversalRenderPipeline.SingleCameraRequest { destination=target };
         if(!RenderPipeline.SupportsRenderRequest(camera,request))
             throw new InvalidOperationException("The active URP pipeline cannot capture a single camera.");
-        RenderPipeline.SubmitRenderRequest(camera,request);
+        // Warm up and bind all imported material textures before reading.
+        // The first capture in QA #3 showed provisional material colors.
+        for(int pass=0;pass<3;pass++)
+            RenderPipeline.SubmitRenderRequest(camera,request);
         RenderTexture.active=target;
         pixels.ReadPixels(new Rect(0,0,Width,Height),0,0,false);
         pixels.Apply(false,false);
