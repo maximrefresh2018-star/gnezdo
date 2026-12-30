@@ -1,0 +1,28 @@
+name: Unity migration preflight (no Unity cloud minutes)
+on:
+  push:
+    branches: [arena-unity-eval]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  transfer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate source and transfer original geometry and textures
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash -n tools/unity-transfer/package.sh
+          bash -n tools/unity-transfer/uba-prebuild.sh
+          bash tools/unity-transfer/uba-prebuild.sh 2>&1 | tee unity-preflight.log
+          grep -q '^UNITY_INPUT_PREFLIGHT_PASS 13 750 87' unity-preflight.log
+          grep -q '^UNITY_INPUT_READY' unity-preflight.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: unity-preflight-log
+          path: unity-preflight.log
+          retention-days: 7

@@ -1,0 +1,31 @@
+"""Static project and converted asset preflight; does not claim Unity compilation."""
+import json, pathlib, sys
+root=pathlib.Path(sys.argv[1]).resolve()
+unity=root/'unity'
+dep=json.loads((unity/'Packages/manifest.json').read_text())['dependencies']
+assert dep['com.unity.render-pipelines.universal']=='17.3.0'
+assert dep['com.unity.cloud.gltfast']=='6.22.0'
+settings=(unity/'ProjectSettings/GraphicsSettings.asset').read_text()
+mobile=(unity/'Assets/Settings/Mobile_RPAsset.asset.meta').read_text()
+guid=next(x.split(': ',1)[1] for x in mobile.splitlines() if x.startswith('guid: '))
+assert guid in settings
+t=unity/'Assets/Transfer'
+w=json.loads((t/'CopperCrossingWorld.gltf').read_text())
+assert len(w['meshes'])==750 and len(w['images'])==87 and len(w['materials'])==91
+assert len(json.loads((t/'CopperCrossingMetadata.json').read_text())['collision_boxes'])==124
+models=list(t.rglob('*.gltf'))
+assert len(models)==13
+assert not list(t.rglob('*.glb')), 'Embedded texture assets must not be reimported twice'
+for p in models:
+    d=json.loads(p.read_text())
+    for i in d.get('images',[]):
+        f=p.parent / i['uri']
+        assert f.is_file() and any(f.stem.endswith('_'+s) for s in ('color','linear','normal'))
+    for b in d.get('buffers',[]):
+        assert (p.parent/b['uri']).stat().st_size==b['byteLength']
+    for v in d.get('bufferViews',[]):
+        assert v.get('byteOffset',0)+v['byteLength']<=d['buffers'][v['buffer']]['byteLength']
+    if p.stem.startswith('ranger_'):
+        assert {'Ready','Walk','Stride'}<={a['name'] for a in d['animations']}
+        assert d.get('skins')
+print('UNITY_INPUT_PREFLIGHT_PASS',len(models),len(w['meshes']),len(w['images']))
