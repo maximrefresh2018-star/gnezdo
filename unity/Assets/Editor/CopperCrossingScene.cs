@@ -14,6 +14,7 @@ public static class CopperCrossingScene
     const string Transfer = "Assets/Transfer/";
     const string Generated = "Assets/Generated/";
     const string ScenePath = "Assets/Scenes/SampleScene.unity";
+    const string TestScenePath = "Assets/Generated/PlayModeArena.unity";
 
     [Serializable] sealed class Metadata
     {
@@ -84,7 +85,7 @@ public static class CopperCrossingScene
         var scene=BuildSceneInternal(true);
         if(!previous.IsValid()||!previous.isLoaded)
             throw new InvalidOperationException("The PlayMode runner scene was unexpectedly unloaded.");
-        SceneManager.SetActiveScene(previous);
+        if(SceneManager.GetActiveScene()!=previous)SceneManager.SetActiveScene(previous);
         if(!EditorSceneManager.CloseScene(scene,true))
             throw new InvalidOperationException("Could not close the prepared test arena.");
         Debug.Log("COPPER_PLAYMODE_RUNNER_PRESERVED");
@@ -100,9 +101,29 @@ public static class CopperCrossingScene
         if (metadata == null || metadata.collision_boxes == null || metadata.collision_boxes.Length != 124 ||
             metadata.mesh_count < 740 || metadata.triangle_count < 140000)
             throw new InvalidDataException("Transfer was incomplete");
-        var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, forTests?NewSceneMode.Additive:NewSceneMode.Single);
-        if(!SceneManager.SetActiveScene(scene))throw new InvalidOperationException("Cannot activate generated arena.");
+        Scene scene;
+        if(forTests)
+        {
+            // Use a real scene asset, not an unsaved additive scene, whose activation
+            // can be refused by Unity while the Test Framework owns its startup scene.
+            if(AssetDatabase.LoadAssetAtPath<SceneAsset>(TestScenePath)&&!AssetDatabase.DeleteAsset(TestScenePath))
+                throw new IOException("Cannot reset generated test scene.");
+            if(!AssetDatabase.CopyAsset(ScenePath,TestScenePath))
+                throw new IOException("Cannot prepare the isolated scene asset.");
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+            scene=EditorSceneManager.OpenScene(TestScenePath,OpenSceneMode.Additive);
+            if(!scene.IsValid()||!scene.isLoaded)throw new IOException("Test arena asset was not opened.");
+            foreach(var item in scene.GetRootGameObjects())UnityEngine.Object.DestroyImmediate(item);
+        }
+        else scene=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
+        if(!scene.IsValid()||!scene.isLoaded)throw new IOException("Generated scene is not loaded.");
+        if(SceneManager.GetActiveScene()!=scene)SceneManager.SetActiveScene(scene);
+        bool active=SceneManager.GetActiveScene()==scene;
+        if(!forTests&&!active)throw new InvalidOperationException("Cannot activate production arena.");
+        Debug.Log($"COPPER_ARENA_SCENE forTests={forTests} active={active} path={scene.path}");
         var root = new GameObject("Copper Crossing | Native URP offline arena");
+        if(root.scene!=scene)SceneManager.MoveGameObjectToScene(root,scene);
+        if(root.scene!=scene)throw new InvalidOperationException("Arena root was placed in the wrong scene.");
         var world = Model("CopperCrossingWorld.gltf",root.transform,"Original generated 3D map");
         var meshes = world.GetComponentsInChildren<MeshRenderer>(true);
         if (meshes.Length < 740) throw new InvalidDataException("World GLB did not import all surfaces: "+meshes.Length);
@@ -201,7 +222,7 @@ public static class CopperCrossingScene
         CopperCrossingEditorChecks.Validate(match);
         Debug.Log("UNITY_OFFLINE_MATCH_SCENE_READY roster=8 nodes=244 edges=878");
         EditorSceneManager.MarkSceneDirty(scene);
-        if (!EditorSceneManager.SaveScene(scene, ScenePath))
+        if (!EditorSceneManager.SaveScene(scene, forTests?TestScenePath:ScenePath))
             throw new IOException("Unable to save migration scene");
         if(!forTests){
         EditorBuildSettings.scenes = new[]{new EditorBuildSettingsScene(ScenePath,true)};
@@ -226,16 +247,12 @@ public static class CopperCrossingScene
         var sky = new Material(shader);
         sky.SetTexture("_MainTex",Need<Texture2D>(Transfer+"Environment/frontier_sky_baked.jpg"));
         sky.SetFloat("_Exposure",1.14f);
-        RenderSettings.skybox=SaveMaterial("FrontierSky.mat",sky);
-        RenderSettings.ambientMode=AmbientMode.Trilight;
-        RenderSettings.ambientSkyColor=Hex("#bdcfe8");
-        RenderSettings.ambientEquatorColor=Hex("#a49488");
-        RenderSettings.ambientGroundColor=Hex("#72523d");
-        RenderSettings.ambientIntensity=.76f;
-        RenderSettings.fog=true;
-        RenderSettings.fogMode=FogMode.Exponential;
-        RenderSettings.fogColor=Hex("#c3b4a1");
-        RenderSettings.fogDensity=.0027f;
+        var lighting=root.gameObject.AddComponent<CopperCrossingSceneLighting>();
+        lighting.skybox=SaveMaterial("FrontierSky.mat",sky);
+        lighting.ambientSky=Hex("#bdcfe8");
+        lighting.ambientEquator=Hex("#a49488");
+        lighting.ambientGround=Hex("#72523d");
+        lighting.fogColor=Hex("#c3b4a1");
 
         var sun=new GameObject("Late afternoon");
         sun.transform.SetParent(root,false);
@@ -251,7 +268,8 @@ public static class CopperCrossingScene
         light.shadowStrength=.94f;
         light.shadowBias=.05f;
         light.shadowNormalBias=.3f;
-        RenderSettings.sun=light;
+        lighting.sun=light;
+        if(SceneManager.GetActiveScene()==root.gameObject.scene)lighting.Apply();
         // Actual saloon chandelier/lamp locations from the authored map model.
         // No additional shadow-casting lights; four local lights are bounded.
         var saloonBase=new Vector3(10.8f,0,-4.8f);

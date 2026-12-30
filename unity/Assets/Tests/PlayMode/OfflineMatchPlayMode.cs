@@ -12,7 +12,7 @@ namespace CopperCrossingTests
     // Test assembly is excluded from an ordinary Android build. No mock game simulation.
     public sealed class OfflineMatchPlayMode : IPrebuildSetup
     {
-        const string ScenePath = "Assets/Scenes/SampleScene.unity";
+        const string ScenePath = "Assets/Generated/PlayModeArena.unity";
         static Type GetTypeFrom(string name, string asm)
         {
             var t=Type.GetType(name+", "+asm);
@@ -50,9 +50,14 @@ namespace CopperCrossingTests
 #else
             yield return SceneManager.LoadSceneAsync("SampleScene",LoadSceneMode.Additive);
 #endif
+#if UNITY_EDITOR
+            var arena=SceneManager.GetSceneByPath(ScenePath);
+#else
             var arena=SceneManager.GetSceneByName("SampleScene");
+#endif
             Assert.That(arena.IsValid()&&arena.isLoaded,Is.True);
-            Assert.That(SceneManager.SetActiveScene(arena),Is.True);
+            if(SceneManager.GetActiveScene()!=arena)SceneManager.SetActiveScene(arena);
+            Assert.That(SceneManager.GetActiveScene(),Is.EqualTo(arena));
             yield return null;
             var match=FindMatch();Assert.That(match,Is.Not.Null,"Generated offline scene didn't load");
             var bots=Field<Array>(match,"bots");Assert.That(bots.Length,Is.EqualTo(7));
