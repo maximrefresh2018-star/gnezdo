@@ -63,8 +63,13 @@ for name in ['light','light2','light3']:
     m['extensions']['KHR_materials_emissive_strength']['emissiveStrength']=1.5
 # Near-field trim and canvas get neutral worn fabric/paint values, not the
 # same orange-brown value as the wooden structural pieces.
+trim_index=texture(j,p,art/'weathered_trim_color.jpg','weathered_trim_color.jpg')
 for name in ['trim','trim2','trim3','trim4','trim5','trim6']:
-    m=material(j,name);m['pbrMetallicRoughness']['baseColorFactor']=[.77,.76,.72,1.]
+    m=material(j,name);pbr=m['pbrMetallicRoughness']
+    # Preserve the original texture coordinate selection and separate AO.
+    pbr['baseColorTexture']['index']=trim_index
+    pbr['baseColorFactor']=[.95,.97,1.,1.]
+    pbr['roughnessFactor']=.89
 for name in ['canvas','canvas2']:
     m=material(j,name);m['pbrMetallicRoughness']['baseColorFactor']=[1.,.98,.94,1.]
     m['pbrMetallicRoughness']['roughnessFactor']=.93

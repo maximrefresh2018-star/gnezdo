@@ -21,7 +21,7 @@ done
 for f in emitter_carbine_v3_ao.glb emitter_carbine_v3_lod.glb emitter_close_v2_ao.glb emitter_precision_v2_ao.glb emitter_support_v2_ao.glb view_arms_v3_ao.glb; do
  cp "$ROOT/assets/$f" "$OUT/FictionalProps/"
 done
-for f in frontier_sky_baked.jpg frontier_ground_color.jpg frontier_ground_light.png premium_saloon_walkable_ao.glb premium_wagon_ao.glb premium_trade_atlas.glb premium_hotel_atlas.glb; do
+for f in frontier_sky_baked.jpg frontier_ground_color.jpg frontier_ground_light.png copper_banner.jpg premium_saloon_walkable_ao.glb premium_wagon_ao.glb premium_trade_atlas.glb premium_hotel_atlas.glb; do
  cp "$ROOT/assets/$f" "$OUT/Environment/"
 done
 cp "$ROOT"/assets/*LICENSE.txt "$OUT/Licenses/"

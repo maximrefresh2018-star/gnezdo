@@ -114,6 +114,18 @@ namespace CopperCrossingTests
                 Assert.That(image.GetType().GetProperty("sprite").GetValue(image),Is.Not.Null);
             }
             Debug.Log("COPPER_NATIVE_HUD_GLYPHS_PASS 5");
+            // Check the actual live numeric text elements, not solely the
+            // match fields: the prior rendered QA frame had a clipped 1000.
+            foreach(var pair in new[]{new[]{"health value","1000"},new[]{"shield value","500"},new[]{"magazine/ammo value","27 / 95"},new[]{"+/med value","3"}})
+            {
+                var value=matchPanel.transform.Find(pair[0]);Assert.That(value,Is.Not.Null,"Missing native HUD value: "+pair[0]);
+                var label=value.GetComponent("Text");Assert.That(label,Is.Not.Null);
+                Assert.That(Prop<string>(label,"text"),Is.EqualTo(pair[1]));
+                var size=(RectTransform)value;
+                Assert.That(Prop<float>(label,"preferredWidth"),Is.LessThanOrEqualTo(size.rect.width+1f),"Numeric label width clips "+pair[0]);
+                Assert.That(Prop<float>(label,"preferredHeight"),Is.LessThanOrEqualTo(size.rect.height+1f),"Numeric label height clips "+pair[0]);
+            }
+            Debug.Log("COPPER_NATIVE_HUD_VALUES_PASS 4");
             Assert.That(Prop<int>(match,"Ammo"),Is.EqualTo(27));Assert.That(Prop<int>(match,"Reserve"),Is.EqualTo(95));
             Assert.That(Field<float>(player,"health"),Is.EqualTo(1000));
             var starts=new Vector3[bots.Length];for(int i=0;i<bots.Length;i++)starts[i]=((Component)bots.GetValue(i)).transform.position;

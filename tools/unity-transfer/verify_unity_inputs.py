@@ -11,7 +11,7 @@ guid=next(x.split(': ',1)[1] for x in mobile.splitlines() if x.startswith('guid:
 assert guid in settings
 t=unity/'Assets/Transfer'
 w=json.loads((t/'CopperCrossingWorld.gltf').read_text())
-assert len(w['meshes'])==750 and len(w['images'])==90 and len(w['materials'])==91
+assert len(w['meshes'])==750 and len(w['images'])==91 and len(w['materials'])==91
 assert len(json.loads((t/'CopperCrossingMetadata.json').read_text())['collision_boxes'])==124
 models=list(t.rglob('*.gltf'))
 assert len(models)==15
@@ -74,6 +74,15 @@ for (x,y,z),(u,v) in zip(ground_attr('POSITION',3),ground_attr('TEXCOORD_0',2)):
 painted=[m for m in w['materials'] if m.get('name')=='teal' or (m.get('name','').startswith('teal') and m['name'][4:].isdigit())]
 assert painted and all(w['images'][w['textures'][m['normalTexture']['index']]['source']]['uri'].endswith('painted_planks_normal.jpg') for m in painted)
 print('UNITY_SCENE_DEPTH_VERIFIED',len(painted))
+trim=[m for m in w['materials'] if m.get('name') in ['trim','trim2','trim3','trim4','trim5','trim6']]
+assert len(trim)==6
+for m in trim:
+    material_index=m['pbrMetallicRoughness']['baseColorTexture']['index']
+    trim_path=t/w['images'][w['textures'][material_index]['source']]['uri']
+    assert trim_path.name=='weathered_trim_color.jpg'
+    assert trim_path.read_bytes()==(root/'assets/unity-art/weathered_trim_color.jpg').read_bytes()
+print('UNITY_PALE_TIMBER_VERIFIED 6')
+
 for name in ['glass','glass2','glass3']:
     mat=next(m for m in w['materials'] if m.get('name')==name)
     assert mat['emissiveTexture']['index']==mat['pbrMetallicRoughness']['baseColorTexture']['index']
@@ -85,6 +94,7 @@ assert len(layout['nodes'])==244 and len(layout['edges'])==1756 and len(layout['
 assert len(layout['spawnBlue'])==len(layout['spawnOrange'])==4
 assert all(0<=i<len(layout['nodes']) for i in layout['edges'])
 assert (t/'FrontierHud.ttf').stat().st_size>100000
+assert (t/'Environment/copper_banner.jpg').read_bytes()==(root/'assets/copper_banner.jpg').read_bytes()
 G=[set() for _ in layout['nodes']]
 for a,b in zip(layout['edges'][::2],layout['edges'][1::2]): G[a].add(b); G[b].add(a)
 seen={0}; pending=[0]

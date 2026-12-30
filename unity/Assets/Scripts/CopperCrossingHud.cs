@@ -15,7 +15,7 @@ public sealed class CopperCrossingHud : MonoBehaviour
     Text timer,scoreA,scoreB,health,shield,ammo,point,med,settingText,resultText;
     RectTransform hpFill,shieldFill,joystickDot;
     Image[] markers;
-    Sprite circle;
+    Sprite circle,outline,rounded;
     readonly Dictionary<string,Sprite> glyphs=new Dictionary<string,Sprite>();
     RectTransform canvas;
     public void Build(CopperCrossingMatch owner,Font chosenFont)
@@ -26,7 +26,7 @@ public sealed class CopperCrossingHud : MonoBehaviour
         var c=root.GetComponent<Canvas>();c.renderMode=RenderMode.ScreenSpaceOverlay;c.sortingOrder=10;
         var scaler=root.GetComponent<CanvasScaler>();scaler.uiScaleMode=CanvasScaler.ScaleMode.ScaleWithScreenSize;scaler.referenceResolution=new Vector2(1280,720);scaler.matchWidthOrHeight=.5f;canvas=root.GetComponent<RectTransform>();
         if(!FindFirstObjectByType<EventSystem>()){var events=new GameObject("UI events",typeof(EventSystem),typeof(StandaloneInputModule));UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(events,gameObject.scene);}
-        circle=MakeCircle();
+        circle=MakeCircle();outline=MakeOutlineCircle();rounded=MakeRoundedPanel();
         match=Group("Match");home=Group("Home");pause=Group("Pause");result=Group("Result");settings=Group("Settings");
         BuildMatch();BuildHome();BuildPause();BuildSettings();BuildResult();game.HudChanged+=Refresh;ShowHome();
     }
@@ -38,33 +38,53 @@ public sealed class CopperCrossingHud : MonoBehaviour
     Text Caption(GameObject parent,string text,int size,Vector2 anchor,Vector2 dim,Vector2 pos,Color color)
     {var r=Place(parent,text,anchor,dim,pos);var t=r.gameObject.AddComponent<Text>();t.font=font;t.fontSize=size;t.fontStyle=FontStyle.Bold;t.text=text;t.alignment=TextAnchor.MiddleCenter;t.color=color;t.raycastTarget=false;t.resizeTextForBestFit=false;return t;}
     Button ButtonAt(GameObject parent,string label,Vector2 anchor,Vector2 size,Vector2 pos,Action action,bool round=false,Color? color=null,int fontSize=26)
-    {var i=Panel(parent,label,anchor,size,pos,color??Ink,round?circle:null);i.raycastTarget=true;var b=i.gameObject.AddComponent<Button>();b.targetGraphic=i;
+    {var i=Panel(parent,label,anchor,size,pos,color??Ink,round?circle:rounded);i.raycastTarget=true;
+        if(!round)i.type=Image.Type.Sliced;
+        var b=i.gameObject.AddComponent<Button>();b.targetGraphic=i;
+        if(round)Panel(i.gameObject,"Button border",P(.5f,.5f),size,Vector2.zero,new Color(.94f,.97f,1f,.57f),outline);
         if(round&&IsIcon(label))Panel(i.gameObject,"Native icon",P(.5f,.5f),size*.57f,Vector2.zero,Color.white,Icon(label));
         else Caption(i.gameObject,label,fontSize,new Vector2(.5f,.5f),size,Vector2.zero,Color.white);
         b.onClick.AddListener(()=>action());return b;}
     void Shade(GameObject group){var r=Place(group,"Backdrop",new Vector2(.5f,.5f),Vector2.zero,Vector2.zero);r.anchorMin=Vector2.zero;r.anchorMax=Vector2.one;r.offsetMin=r.offsetMax=Vector2.zero;var i=r.gameObject.AddComponent<Image>();i.color=new Color(.035f,.055f,.08f,.81f);i.raycastTarget=true;}
+    Image Rounded(GameObject parent,string name,Vector2 anchor,Vector2 size,Vector2 pos,Color color)
+    {var i=Panel(parent,name,anchor,size,pos,color,rounded);i.type=Image.Type.Sliced;return i;}
+    static void FitHudValue(Text value,string name)
+    {value.gameObject.name=name;value.horizontalOverflow=HorizontalWrapMode.Overflow;value.verticalOverflow=VerticalWrapMode.Overflow;}
     static Vector2 P(float x,float y)=>new Vector2(x,y);
     void BuildMatch()
     {
-        Panel(match,"score",P(.5f,1),P(420,50),P(0,-29),Ink);Panel(match,"blue flag",P(.5f,1),P(66,10),P(-105,-42),Blue);Panel(match,"orange flag",P(.5f,1),P(66,10),P(105,-42),Orange);
-        scoreA=Caption(match,"0",28,P(.5f,1),P(100,50),P(-148,-26),Blue);timer=Caption(match,"5:00",27,P(.5f,1),P(110,50),P(0,-26),Color.white);scoreB=Caption(match,"0",28,P(.5f,1),P(100,50),P(148,-26),Orange);
+        Rounded(match,"score",P(.5f,1),P(410,46),P(0,-28),new Color(.066f,.094f,.13f,.80f));
+        Rounded(match,"blue flag",P(.5f,1),P(49,12),P(-91,-28),Blue);
+        Rounded(match,"orange flag",P(.5f,1),P(49,12),P(91,-28),Orange);
+        scoreA=Caption(match,"0",29,P(.5f,1),P(100,50),P(-148,-28),Color.white);timer=Caption(match,"5:00",27,P(.5f,1),P(110,50),P(0,-28),Color.white);scoreB=Caption(match,"0",29,P(.5f,1),P(100,50),P(148,-28),Color.white);
         var p=Panel(match,"objective",P(.5f,1),P(56,56),P(0,-89),Ink,circle);point=Caption(p.gameObject,"A",25,P(.5f,.5f),P(54,54),Vector2.zero,Color.white);
         ButtonAt(match,"≡",P(0,1),P(64,64),P(47,-47),()=>game.TogglePause(),true);
         // Four independent crosshair ticks, not a blocking central widget.
         foreach(Vector2 d in new[]{Vector2.up,Vector2.down,Vector2.left,Vector2.right})Panel(match,"reticle",P(.5f,.5f),d.x==0?P(3,13):P(13,3),d*13,Color.white);
         Panel(match,"move base",P(0,0),P(170,170),P(120,115),new Color(.12f,.16f,.20f,.43f),circle);
+        Panel(match,"move outline",P(0,0),P(170,170),P(120,115),new Color(.96f,.98f,1f,.54f),outline);
         joystickDot=Panel(match,"move knob",P(0,0),P(68,68),P(120,115),new Color(.94f,.96f,.99f,.72f),circle).rectTransform;
-        Panel(match,"survival",P(.5f,0),P(268,72),P(-125,43),Ink);
-        health=Caption(match,"1000",25,P(.5f,0),P(80,30),P(-215,61),Color.white);shield=Caption(match,"500",22,P(.5f,0),P(80,30),P(-215,29),Gold);
-        Panel(match,"health track",P(.5f,0),P(160,11),P(-81,61),new Color(.23f,.27f,.32f,.9f));Panel(match,"shield track",P(.5f,0),P(160,11),P(-81,29),new Color(.32f,.27f,.18f,.9f));
-        hpFill=Panel(match,"health",P(.5f,0),P(160,11),P(-161,61),Color.white).rectTransform;hpFill.pivot=P(0,.5f);
-        shieldFill=Panel(match,"shield",P(.5f,0),P(160,11),P(-161,29),Gold).rectTransform;shieldFill.pivot=P(0,.5f);
-        var am=Panel(match,"magazine",P(.5f,0),P(174,50),P(104,40),Ink);ammo=Caption(am.gameObject,"27 / 95",31,P(.5f,.5f),P(168,48),Vector2.zero,Color.white);
+        Panel(joystickDot.gameObject,"move knob border",P(.5f,.5f),P(68,68),Vector2.zero,new Color(1f,1f,1f,.75f),outline);
+        // Keep both text rows above their tracks and give the 4-digit value
+        // enough room for the actual font ascender/descender.
+        Rounded(match,"health row",P(.5f,0),P(298,35),P(-140,60),new Color(.065f,.09f,.12f,.78f));
+        Rounded(match,"shield row",P(.5f,0),P(298,35),P(-140,23),new Color(.065f,.09f,.12f,.78f));
+        health=Caption(match,"1000",24,P(.5f,0),P(100,38),P(-215,60),Color.white);
+        shield=Caption(match,"500",24,P(.5f,0),P(100,38),P(-215,23),Gold);
+        FitHudValue(health,"health value");FitHudValue(shield,"shield value");
+        Panel(match,"health symbol",P(.5f,0),P(22,22),P(-272,60),Color.white,Icon("+"));
+        Panel(match,"shield symbol",P(.5f,0),P(22,22),P(-272,23),Gold,Icon("SHIELD"));
+        Rounded(match,"health track",P(.5f,0),P(168,13),P(-82,60),new Color(.23f,.27f,.32f,.9f));
+        Rounded(match,"shield track",P(.5f,0),P(168,13),P(-82,23),new Color(.32f,.27f,.18f,.9f));
+        hpFill=Rounded(match,"health",P(.5f,0),P(168,13),P(-166,60),Color.white).rectTransform;hpFill.pivot=P(0,.5f);
+        shieldFill=Rounded(match,"shield",P(.5f,0),P(168,13),P(-166,23),Gold).rectTransform;shieldFill.pivot=P(0,.5f);
+        var am=Rounded(match,"magazine",P(.5f,0),P(174,50),P(110,36),new Color(.065f,.09f,.12f,.78f));
+        ammo=Caption(am.gameObject,"27 / 95",31,P(.5f,.5f),P(168,48),Vector2.zero,Color.white);FitHudValue(ammo,"ammo value");
         ButtonAt(match,"◎",P(1,0),P(78,78),P(-65,278),()=>game.ToggleAim(),true,fontSize:35);
         var shoot=ButtonAt(match,"PULSE",P(1,0),P(100,100),P(-96,166),()=>{},true, new Color(.15f,.21f,.27f,.71f),17);
         var trigger=shoot.gameObject.AddComponent<EventTrigger>();var down=new EventTrigger.Entry{eventID=EventTriggerType.PointerDown};down.callback.AddListener(_=>game.SetFire(true));trigger.triggers.Add(down);var up=new EventTrigger.Entry{eventID=EventTriggerType.PointerUp};up.callback.AddListener(_=>game.SetFire(false));trigger.triggers.Add(up);var exit=new EventTrigger.Entry{eventID=EventTriggerType.PointerExit};exit.callback.AddListener(_=>game.SetFire(false));trigger.triggers.Add(exit);
         ButtonAt(match,"↻",P(1,0),P(72,72),P(-58,61),()=>game.Reload(),true,fontSize:33);
-        var heal=ButtonAt(match,"+",P(1,1),P(70,70),P(-63,-111),()=>game.Heal(),true,fontSize:38);med=Caption(heal.gameObject,"3",16,P(1,0),P(28,24),P(-8,8),Gold);
+        var heal=ButtonAt(match,"+",P(1,1),P(70,70),P(-63,-111),()=>game.Heal(),true,fontSize:38);med=Caption(heal.gameObject,"3",18,P(1,0),P(38,34),P(-4,7),Gold);FitHudValue(med,"med value");
         markers=new Image[game.bots.Length];for(int i=0;i<markers.Length;i++)markers[i]=Panel(match,"Team marker",P(.5f,.5f),P(26,24),Vector2.zero,game.bots[i].team==0?Blue:Orange,Icon("▼"));
     }
     void BuildHome(){Shade(home);Caption(home,"COPPER CROSSING",57,P(.5f,.5f),P(850,88),P(0,185),Gold);Caption(home,"OFFLINE / 4 × 4",21,P(.5f,.5f),P(560,50),P(0,111),Color.white);ButtonAt(home,"CONTROL POINT",P(.5f,.5f),P(450,64),P(0,30),()=>game.StartRound(true),color:new Color(.10f,.40f,.54f));ButtonAt(home,"TEAM MATCH",P(.5f,.5f),P(450,64),P(0,-49),()=>game.StartRound(false));ButtonAt(home,"SETTINGS / STYLE",P(.5f,.5f),P(450,64),P(0,-128),()=>ShowSettings());Caption(home,"Original frontier arena • no internet required",16,P(.5f,0),P(710,42),P(0,32),Color.white);}
@@ -85,6 +105,7 @@ public sealed class CopperCrossingHud : MonoBehaviour
     static bool IsIcon(string id)=>id=="≡"||id=="◎"||id=="↻"||id=="+"||id=="PULSE";
     static bool Stroke(Vector2 p,Vector2 a,Vector2 b,float radius=.065f){Vector2 d=b-a;return (p-(a+d*Mathf.Clamp01(Vector2.Dot(p-a,d)/Mathf.Max(.0001f,d.sqrMagnitude)))).sqrMagnitude<radius*radius;}
     static bool Polygon(Vector2 p,Vector2[] points){bool inside=false;for(int i=0,j=points.Length-1;i<points.Length;j=i++)if((points[i].y>p.y)!=(points[j].y>p.y)&&p.x<(points[j].x-points[i].x)*(p.y-points[i].y)/(points[j].y-points[i].y)+points[i].x)inside=!inside;return inside;}
+    static readonly Vector2[] ShieldMark={new Vector2(.13f,.88f),new Vector2(.87f,.88f),new Vector2(.82f,.42f),new Vector2(.70f,.20f),new Vector2(.50f,.06f),new Vector2(.30f,.20f),new Vector2(.18f,.42f)};
     static readonly Vector2[] DownTriangle={new Vector2(.12f,.78f),new Vector2(.88f,.78f),new Vector2(.5f,.15f)};
     static readonly Vector2[] ReloadTip={new Vector2(.88f,.90f),new Vector2(.91f,.52f),new Vector2(.54f,.56f)};
     static readonly Vector2[] PulseMark={new Vector2(.59f,.97f),new Vector2(.15f,.44f),new Vector2(.47f,.44f),new Vector2(.37f,.03f),new Vector2(.88f,.61f),new Vector2(.55f,.61f)};
@@ -97,6 +118,7 @@ public sealed class CopperCrossingHud : MonoBehaviour
             case "↻":return (Mathf.Abs(Vector2.Distance(p,P(.5f,.5f))-.30f)<.061f&&!(p.x>.54f&&p.y>.69f))||Polygon(p,ReloadTip);
             case "PULSE":return Polygon(p,PulseMark);
             case "▼":return Polygon(p,DownTriangle);
+            case "SHIELD":return Polygon(p,ShieldMark);
             default:return false;
         }
     }
@@ -112,6 +134,31 @@ public sealed class CopperCrossingHud : MonoBehaviour
         }
         tex.SetPixels32(colors);tex.Apply(false,true);
         var sprite=Sprite.Create(tex,new Rect(0,0,n,n),P(.5f,.5f));glyphs[id]=sprite;return sprite;
+    }
+    static Sprite MakeOutlineCircle()
+    {
+        const int n=128;var tex=new Texture2D(n,n,TextureFormat.RGBA32,false);
+        tex.name="Original circular HUD edge";tex.wrapMode=TextureWrapMode.Clamp;tex.filterMode=FilterMode.Bilinear;
+        var colors=new Color32[n*n];
+        for(int y=0;y<n;y++)for(int x=0;x<n;x++){
+            float r=Vector2.Distance(P(x,y),P(63.5f,63.5f));
+            float alpha=Mathf.Clamp01(62.5f-r)*Mathf.Clamp01(r-59.7f);
+            colors[y*n+x]=new Color32(255,255,255,(byte)(alpha*255));
+        }
+        tex.SetPixels32(colors);tex.Apply(false,true);return Sprite.Create(tex,new Rect(0,0,n,n),P(.5f,.5f));
+    }
+    static Sprite MakeRoundedPanel()
+    {
+        const int n=48;var tex=new Texture2D(n,n,TextureFormat.RGBA32,false);
+        tex.name="Original soft panel corners";tex.wrapMode=TextureWrapMode.Clamp;tex.filterMode=FilterMode.Bilinear;
+        var colors=new Color32[n*n];
+        for(int y=0;y<n;y++)for(int x=0;x<n;x++){
+            float dx=Mathf.Max(Mathf.Abs(x-23.5f)-12f,0),dy=Mathf.Max(Mathf.Abs(y-23.5f)-12f,0);
+            float alpha=Mathf.Clamp01(11.5f-Mathf.Sqrt(dx*dx+dy*dy));
+            colors[y*n+x]=new Color32(255,255,255,(byte)(alpha*255));
+        }
+        tex.SetPixels32(colors);tex.Apply(false,true);
+        return Sprite.Create(tex,new Rect(0,0,n,n),P(.5f,.5f),100,0,SpriteMeshType.FullRect,new Vector4(12,12,12,12));
     }
     static Sprite MakeCircle(){const int n=128;var tex=new Texture2D(n,n,TextureFormat.RGBA32,false);var p=new Color32[n*n];for(int y=0;y<n;y++)for(int x=0;x<n;x++){float r=Vector2.Distance(P(x,y),P(63.5f,63.5f));byte a=(byte)(Mathf.Clamp01(63-r)*255);p[y*n+x]=new Color32(255,255,255,a);}tex.SetPixels32(p);tex.Apply(false,true);return Sprite.Create(tex,new Rect(0,0,n,n),P(.5f,.5f));}
 }

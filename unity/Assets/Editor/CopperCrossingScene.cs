@@ -156,6 +156,7 @@ public static class CopperCrossingScene
         }
         Environment(root.transform,metadata);
         AddSaloonCurtains(root.transform,meshes);
+        AddHotelBanners(root.transform);
         var positions = new[] {
             new Vector3(1.7f,.015f,4.2f),new Vector3(-4.1f,.015f,6.3f),new Vector3(-6.1f,.015f,-2.5f),
             new Vector3(-.6f,.015f,-.5f),new Vector3(4.0f,.015f,-6),new Vector3(-3.5f,.015f,-9),new Vector3(10,.015f,-8)
@@ -294,6 +295,51 @@ public static class CopperCrossingScene
         Debug.Log($"UNITY_SCENE_DRAPERY_READY vertices={vertices.Count} triangles={indices.Count/3}");
     }
 
+    // Original project poster artwork becomes a softly folded balcony banner.
+    // The positions are taken from the actual hotel placement and its veranda,
+    // above the traversal height; this is static decoration without collision.
+    static void AddHotelBanners(Transform root)
+    {
+        var shader=Shader.Find("Universal Render Pipeline/Lit");
+        if(!shader)throw new InvalidDataException("Missing banner fabric shader");
+        var material=new Material(shader){name="Copper Crossing woven sign"};
+        material.SetTexture("_BaseMap",Need<Texture2D>(Transfer+"Environment/copper_banner.jpg"));
+        material.SetColor("_BaseColor",Color.white);material.SetFloat("_Cull",0);material.SetFloat("_Smoothness",.19f);
+        var verts=new System.Collections.Generic.List<Vector3>();
+        var uvs=new System.Collections.Generic.List<Vector2>();
+        var indices=new System.Collections.Generic.List<int>();
+        // main hotel and the two outer hotel frontages use the same source
+        // geometry, with their actual map transforms.
+        void Add(Vector3 position,float yaw,float scale,float x)
+        {
+            var turn=Quaternion.Euler(0,yaw,0);const int nx=12,ny=14;
+            int first=verts.Count;
+            for(int j=0;j<=ny;j++)for(int i=0;i<=nx;i++){
+                float u=(float)i/nx,v=(float)j/ny;
+                float px=x+(u-.5f)*1.42f;
+                float py=5.84f-v*1.72f-.16f*(1-Mathf.Abs(2*u-1))*Mathf.Pow(v,6);
+                float pz=4.48f+Mathf.Sin(u*Mathf.PI*3.1f)*.075f*v;
+                verts.Add(ConvertPoint(position+turn*(new Vector3(px,py,pz)*scale)));
+                uvs.Add(new Vector2(u,1-v));
+            }
+            for(int j=0;j<ny;j++)for(int i=0;i<nx;i++){
+                int a=first+j*(nx+1)+i,b=a+1,c=a+nx+1,d=c+1;
+                // Reflected X basis. Front normals point toward the street.
+                indices.AddRange(new[]{a,b,c,b,d,c});
+            }
+        }
+        Add(new Vector3(-10.1f,0,12.3f),90f,.67f,4.46f);
+        Add(new Vector3(-25.4f,0,-18f),90f,.69f,-4.46f);
+        Add(new Vector3(25.4f,0,-18f),-90f,.69f,4.46f);
+        var mesh=new Mesh{name="Copper Crossing balcony fabric"};mesh.SetVertices(verts);mesh.SetUVs(0,uvs);mesh.SetTriangles(indices,0);mesh.RecalculateNormals();mesh.RecalculateBounds();
+        var path=Generated+"TownBanners.asset";var previous=AssetDatabase.LoadAssetAtPath<Mesh>(path);
+        if(previous){EditorUtility.CopySerialized(mesh,previous);UnityEngine.Object.DestroyImmediate(mesh);mesh=previous;}else AssetDatabase.CreateAsset(mesh,path);
+        var obj=new GameObject("Copper Crossing hotel banners");obj.transform.SetParent(root,false);obj.isStatic=true;
+        obj.AddComponent<MeshFilter>().sharedMesh=mesh;
+        var render=obj.AddComponent<MeshRenderer>();render.sharedMaterial=SaveMaterial("TownBanners.mat",material);render.shadowCastingMode=ShadowCastingMode.Off;render.receiveShadows=true;
+        Debug.Log($"UNITY_TOWN_BANNER_ART_READY 3 vertices={verts.Count}");
+    }
+
     static void Environment(Transform root, Metadata data)
     {
         var shader=Shader.Find("Skybox/Panoramic");
@@ -303,10 +349,10 @@ public static class CopperCrossingScene
         sky.SetFloat("_Exposure",1.14f);
         var lighting=root.gameObject.AddComponent<CopperCrossingSceneLighting>();
         lighting.skybox=SaveMaterial("FrontierSky.mat",sky);
-        lighting.ambientSky=Hex("#bdcfe8");
-        lighting.ambientEquator=Hex("#a09e9c");
-        lighting.ambientGround=Hex("#604a40");
-        lighting.fogColor=Hex("#c5b8b2");
+        lighting.ambientSky=Hex("#a4b9d1");
+        lighting.ambientEquator=Hex("#77716d");
+        lighting.ambientGround=Hex("#4e3b35");
+        lighting.fogColor=Hex("#baa29a");
 
         var sun=new GameObject("Late afternoon");
         sun.transform.SetParent(root,false);
@@ -317,7 +363,7 @@ public static class CopperCrossingScene
         var light=sun.AddComponent<Light>();
         light.type=LightType.Directional;
         light.color=Hex("#ffe1bf");
-        light.intensity=1.47f;
+        light.intensity=1.62f;
         light.shadows=LightShadows.Soft;
         light.shadowStrength=.94f;
         light.shadowBias=.05f;
@@ -337,7 +383,7 @@ public static class CopperCrossingScene
             var lamp=glow.AddComponent<Light>();
             lamp.type=LightType.Point;
             lamp.color=Hex("#ffb75a");
-            lamp.intensity=2.2f;
+            lamp.intensity=3.0f;
             lamp.range=4.2f;
             lamp.shadows=LightShadows.None;
         }
@@ -362,16 +408,16 @@ public static class CopperCrossingScene
             grade=profile.Add<ColorAdjustments>(true);
             AssetDatabase.AddObjectToAsset(grade,profile);
         }
-        grade.postExposure.Override(.12f);
-        grade.contrast.Override(22f);
-        grade.saturation.Override(9f);
+        grade.postExposure.Override(.03f);
+        grade.contrast.Override(28f);
+        grade.saturation.Override(13f);
         if(!profile.TryGet(out Bloom bloom))
         {
             bloom=profile.Add<Bloom>(true);
             AssetDatabase.AddObjectToAsset(bloom,profile);
         }
         bloom.threshold.Override(1.22f);
-        bloom.intensity.Override(.20f);
+        bloom.intensity.Override(.27f);
         component.sharedProfile=profile;
         EditorUtility.SetDirty(profile);
     }

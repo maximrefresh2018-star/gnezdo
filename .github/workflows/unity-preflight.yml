@@ -39,7 +39,8 @@ jobs:
           bash -n tools/unity-transfer/uba-prebuild.sh
           # Invoke exactly the hook used by Unity Build Automation.
           bash unity/prepare-transfer.sh 2>&1 | tee unity-preflight.log
-          grep -q '^UNITY_INPUT_PREFLIGHT_PASS 15 750 90' unity-preflight.log
+          grep -q '^UNITY_INPUT_PREFLIGHT_PASS 15 750 91' unity-preflight.log
+          grep -q '^UNITY_PALE_TIMBER_VERIFIED 6' unity-preflight.log
           grep -q '^UNITY_CHARACTER_DETAIL_PASS 2 detail_models 2 compatible_lods 2 continuous_arms' unity-preflight.log
           grep -q '^UNITY_DECORATIVE_FINISH_PASS 5 variants geometry_unchanged=true' unity-preflight.log
           grep -q '^UNITY_DECORATIVE_FINISH_VERIFIED 5' unity-preflight.log
