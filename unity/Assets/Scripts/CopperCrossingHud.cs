@@ -8,11 +8,14 @@ using System.Collections.Generic;
 public sealed class CopperCrossingHud : MonoBehaviour
 {
     static readonly string[] QualityNames={"LOW","BALANCED","HIGH"};
+    static readonly string[] StyleNames={"COPPER","GLACIER","SAGE","VIOLET"};
+    static readonly Color[] StyleSwatches={new Color(.82f,.34f,.13f),new Color(.35f,.78f,.86f),new Color(.55f,.67f,.40f),new Color(.77f,.55f,.91f)};
     static readonly Color Ink=new Color(.07f,.10f,.14f,.90f),Blue=new Color(.12f,.73f,1f),Orange=new Color(1f,.45f,.13f),Gold=new Color(1f,.77f,.24f);
     CopperCrossingMatch game;
     Font font;
-    GameObject home,match,pause,result,settings;
-    Text timer,scoreA,scoreB,health,shield,ammo,point,med,settingText,resultText;
+    GameObject home,match,pause,result,settings,loadout;
+    Text timer,scoreA,scoreB,health,shield,ammo,point,med,settingText,resultText,selectedStyle;
+    readonly Image[] styleCards=new Image[4];
     RectTransform hpFill,shieldFill,joystickDot;
     Image[] markers;
     Sprite circle,outline,rounded;
@@ -27,8 +30,8 @@ public sealed class CopperCrossingHud : MonoBehaviour
         var scaler=root.GetComponent<CanvasScaler>();scaler.uiScaleMode=CanvasScaler.ScaleMode.ScaleWithScreenSize;scaler.referenceResolution=new Vector2(1280,720);scaler.matchWidthOrHeight=.5f;canvas=root.GetComponent<RectTransform>();
         if(!FindFirstObjectByType<EventSystem>()){var events=new GameObject("UI events",typeof(EventSystem),typeof(StandaloneInputModule));UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(events,gameObject.scene);}
         circle=MakeCircle();outline=MakeOutlineCircle();rounded=MakeRoundedPanel();
-        match=Group("Match");home=Group("Home");pause=Group("Pause");result=Group("Result");settings=Group("Settings");
-        BuildMatch();BuildHome();BuildPause();BuildSettings();BuildResult();game.HudChanged+=Refresh;ShowHome();
+        match=Group("Match");home=Group("Home");pause=Group("Pause");result=Group("Result");settings=Group("Settings");loadout=Group("Loadout");
+        BuildMatch();BuildHome();BuildPause();BuildSettings();BuildLoadout();BuildResult();game.HudChanged+=Refresh;ShowHome();
     }
     GameObject Group(string name){var o=new GameObject(name,typeof(RectTransform));var r=o.GetComponent<RectTransform>();r.SetParent(canvas,false);r.anchorMin=Vector2.zero;r.anchorMax=Vector2.one;r.offsetMin=r.offsetMax=Vector2.zero;return o;}
     RectTransform Place(GameObject parent,string name,Vector2 anchor,Vector2 size,Vector2 pos)
@@ -45,7 +48,7 @@ public sealed class CopperCrossingHud : MonoBehaviour
         if(round&&IsIcon(label))Panel(i.gameObject,"Native icon",P(.5f,.5f),size*.57f,Vector2.zero,Color.white,Icon(label));
         else Caption(i.gameObject,label,fontSize,new Vector2(.5f,.5f),size,Vector2.zero,Color.white);
         b.onClick.AddListener(()=>action());return b;}
-    void Shade(GameObject group){var r=Place(group,"Backdrop",new Vector2(.5f,.5f),Vector2.zero,Vector2.zero);r.anchorMin=Vector2.zero;r.anchorMax=Vector2.one;r.offsetMin=r.offsetMax=Vector2.zero;var i=r.gameObject.AddComponent<Image>();i.color=new Color(.035f,.055f,.08f,.81f);i.raycastTarget=true;}
+    void Shade(GameObject group,float opacity=.81f){var r=Place(group,"Backdrop",new Vector2(.5f,.5f),Vector2.zero,Vector2.zero);r.anchorMin=Vector2.zero;r.anchorMax=Vector2.one;r.offsetMin=r.offsetMax=Vector2.zero;var i=r.gameObject.AddComponent<Image>();i.color=new Color(.035f,.055f,.08f,opacity);i.raycastTarget=true;}
     Image Rounded(GameObject parent,string name,Vector2 anchor,Vector2 size,Vector2 pos,Color color)
     {var i=Panel(parent,name,anchor,size,pos,color,rounded);i.type=Image.Type.Sliced;return i;}
     static void FitHudValue(Text value,string name)
@@ -87,14 +90,43 @@ public sealed class CopperCrossingHud : MonoBehaviour
         var heal=ButtonAt(match,"+",P(1,1),P(70,70),P(-63,-111),()=>game.Heal(),true,fontSize:38);med=Caption(heal.gameObject,"3",18,P(1,0),P(38,34),P(-4,7),Gold);FitHudValue(med,"med value");
         markers=new Image[game.bots.Length];for(int i=0;i<markers.Length;i++)markers[i]=Panel(match,"Team marker",P(.5f,.5f),P(26,24),Vector2.zero,game.bots[i].team==0?Blue:Orange,Icon("▼"));
     }
-    void BuildHome(){Shade(home);Caption(home,"COPPER CROSSING",57,P(.5f,.5f),P(850,88),P(0,185),Gold);Caption(home,"OFFLINE / 4 × 4",21,P(.5f,.5f),P(560,50),P(0,111),Color.white);ButtonAt(home,"CONTROL POINT",P(.5f,.5f),P(450,64),P(0,30),()=>game.StartRound(true),color:new Color(.10f,.40f,.54f));ButtonAt(home,"TEAM MATCH",P(.5f,.5f),P(450,64),P(0,-49),()=>game.StartRound(false));ButtonAt(home,"SETTINGS / STYLE",P(.5f,.5f),P(450,64),P(0,-128),()=>ShowSettings());Caption(home,"Original frontier arena • no internet required",16,P(.5f,0),P(710,42),P(0,32),Color.white);}
+    void BuildHome()
+    {
+        Shade(home);Caption(home,"COPPER CROSSING",57,P(.5f,.5f),P(850,88),P(0,190),Gold);
+        Caption(home,"OFFLINE / 4 × 4",21,P(.5f,.5f),P(560,50),P(0,117),Color.white);
+        ButtonAt(home,"CONTROL POINT",P(.5f,.5f),P(450,60),P(0,47),()=>game.StartRound(true),color:new Color(.10f,.40f,.54f));
+        ButtonAt(home,"TEAM MATCH",P(.5f,.5f),P(450,60),P(0,-23),()=>game.StartRound(false));
+        ButtonAt(home,"LOADOUT",P(.5f,.5f),P(450,60),P(0,-93),()=>ShowLoadout());
+        ButtonAt(home,"SETTINGS / STYLE",P(.5f,.5f),P(450,60),P(0,-163),()=>ShowSettings());
+        Caption(home,"Original frontier arena • no internet required",16,P(.5f,0),P(710,42),P(0,32),Color.white);
+    }
     void BuildPause(){Shade(pause);Caption(pause,"PAUSED",52,P(.5f,.5f),P(540,74),P(0,130),Gold);ButtonAt(pause,"CONTINUE",P(.5f,.5f),P(380,64),P(0,45),()=>game.TogglePause());ButtonAt(pause,"SETTINGS",P(.5f,.5f),P(380,64),P(0,-35),()=>ShowSettings());ButtonAt(pause,"MAIN MENU",P(.5f,.5f),P(380,64),P(0,-115),()=>game.ReturnToMenu());}
     void BuildSettings(){Shade(settings);Caption(settings,"SETTINGS / STYLE",42,P(.5f,.5f),P(750,65),P(0,225),Gold);settingText=Caption(settings,"",22,P(.5f,.5f),P(650,138),P(0,119),Color.white);ButtonAt(settings,"- SENSITIVITY",P(.5f,.5f),P(245,55),P(-128,20),()=>game.ChangeSensitivity(-.15f),fontSize:21);ButtonAt(settings,"+ SENSITIVITY",P(.5f,.5f),P(245,55),P(128,20),()=>game.ChangeSensitivity(.15f),fontSize:21);ButtonAt(settings,"AUTO PULSE",P(.5f,.5f),P(245,55),P(-128,-45),()=>game.ToggleAuto(),fontSize:21);ButtonAt(settings,"NEXT STYLE",P(.5f,.5f),P(245,55),P(128,-45),()=>game.CycleSkin(),fontSize:21);ButtonAt(settings,"GRAPHICS QUALITY",P(.5f,.5f),P(500,55),P(0,-110),()=>game.SetQuality((game.Quality+1)%3),fontSize:21);ButtonAt(settings,"BACK",P(.5f,.5f),P(500,55),P(0,-180),()=>{if(game.InMatch)ShowPause(true);else ShowHome();});}
+    // A real native appearance selector on the live fictional prop. The
+    // selected cosmetic finish has no effect on match rules.
+    void BuildLoadout()
+    {
+        Shade(loadout,.38f);
+        Rounded(loadout,"Loadout card",P(.5f,.5f),P(530,600),P(-315,0),new Color(.045f,.065f,.095f,.93f));
+        Caption(loadout,"FIELD STYLES",43,P(.5f,.5f),P(490,64),P(-315,241),Gold);
+        Caption(loadout,"CHOOSE A FINISH",20,P(.5f,.5f),P(480,44),P(-315,183),Color.white);
+        selectedStyle=Caption(loadout,"",25,P(.5f,.5f),P(440,48),P(-315,132),Gold);
+        for(int i=0;i<StyleNames.Length;i++){
+            int index=i;
+            var button=ButtonAt(loadout,StyleNames[i],P(.5f,.5f),P(420,57),P(-315,71-i*69),()=>game.SetSkin(index),fontSize:24);
+            styleCards[i]=(Image)button.targetGraphic;
+            Rounded(button.gameObject,"Finish swatch",P(0,.5f),P(34,34),P(32,0),StyleSwatches[i]);
+        }
+        ButtonAt(loadout,"BACK",P(.5f,.5f),P(420,57),P(-315,-229),()=>ShowHome(),color:new Color(.10f,.40f,.54f));
+        Rounded(loadout,"Preview label",P(.5f,.5f),P(280,46),P(326,240),new Color(.07f,.10f,.14f,.76f));
+        Caption(loadout,"LIVE PREVIEW",22,P(.5f,.5f),P(270,44),P(326,240),Color.white);
+    }
+    void ShowLoadout(){Switch(loadout);Refresh();}
     void BuildResult(){Shade(result);resultText=Caption(result,"MATCH COMPLETE",42,P(.5f,.5f),P(850,150),P(0,100),Color.white);ButtonAt(result,"PLAY AGAIN",P(.5f,.5f),P(380,65),P(0,-30),()=>game.StartRound(game.ObjectiveMode));ButtonAt(result,"MAIN MENU",P(.5f,.5f),P(380,65),P(0,-112),()=>game.ReturnToMenu());}
-    void Switch(GameObject g){home.SetActive(g==home);match.SetActive(g==match);pause.SetActive(g==pause);result.SetActive(g==result);settings.SetActive(g==settings);}
+    void Switch(GameObject g){home.SetActive(g==home);match.SetActive(g==match);pause.SetActive(g==pause);result.SetActive(g==result);settings.SetActive(g==settings);loadout.SetActive(g==loadout);}
     public void ShowHome(){Switch(home);Refresh();}public void ShowMatch(){Switch(match);Refresh();}public void ShowPause(bool a){Switch(a?pause:match);Refresh();}void ShowSettings(){Switch(settings);Refresh();}
     public void ShowResult(){Switch(result);resultText.text=(game.BlueScore>game.OrangeScore?"BLUE VICTORY":game.BlueScore==game.OrangeScore?"DRAW":"ORANGE VICTORY")+"\n"+game.BlueScore+" : "+game.OrangeScore;}
-    public void Refresh(){if(!game||!game.Player)return;scoreA.text=game.BlueScore.ToString();scoreB.text=game.OrangeScore.ToString();int sec=Mathf.CeilToInt(game.Remaining);timer.text=$"{sec/60}:{sec%60:00}";point.text=game.ObjectiveMode?"A":"•";point.color=game.Control==0?Blue:game.Control==1?Orange:Color.white;health.text=Mathf.CeilToInt(game.Player.health).ToString();shield.text=Mathf.CeilToInt(game.Player.shield).ToString();hpFill.localScale=new Vector3(game.Player.health/CopperCrossingMatch.MaxHealth,1,1);shieldFill.localScale=new Vector3(game.Player.shield/CopperCrossingMatch.MaxShield,1,1);ammo.text=game.Reloading?"RELOAD":$"{game.Ammo} / {game.Reserve}";med.text=game.Meds.ToString();joystickDot.anchoredPosition=P(120,115)+game.MoveVisual*47;settingText.text=$"Sensitivity {game.Sensitivity:F2}\nAuto pulse: {(game.AutoPulse?"ON":"OFF")}     Style: {game.SkinIndex+1}\nGraphics: {QualityNames[game.Quality]}";}
+    public void Refresh(){if(!game||!game.Player)return;scoreA.text=game.BlueScore.ToString();scoreB.text=game.OrangeScore.ToString();int sec=Mathf.CeilToInt(game.Remaining);timer.text=$"{sec/60}:{sec%60:00}";point.text=game.ObjectiveMode?"A":"•";point.color=game.Control==0?Blue:game.Control==1?Orange:Color.white;health.text=Mathf.CeilToInt(game.Player.health).ToString();shield.text=Mathf.CeilToInt(game.Player.shield).ToString();hpFill.localScale=new Vector3(game.Player.health/CopperCrossingMatch.MaxHealth,1,1);shieldFill.localScale=new Vector3(game.Player.shield/CopperCrossingMatch.MaxShield,1,1);ammo.text=game.Reloading?"RELOAD":$"{game.Ammo} / {game.Reserve}";med.text=game.Meds.ToString();joystickDot.anchoredPosition=P(120,115)+game.MoveVisual*47;settingText.text=$"Sensitivity {game.Sensitivity:F2}\nAuto pulse: {(game.AutoPulse?"ON":"OFF")}     Style: {StyleNames[game.SkinIndex]}\nGraphics: {QualityNames[game.Quality]}";if(selectedStyle){selectedStyle.text="EQUIPPED: "+StyleNames[game.SkinIndex];for(int i=0;i<styleCards.Length;i++)if(styleCards[i])styleCards[i].color=i==game.SkinIndex?new Color(.10f,.40f,.54f):Ink;}}
     void LateUpdate(){if(!game||!match||!match.activeInHierarchy||!game.Player)return;joystickDot.anchoredPosition=P(120,115)+game.MoveVisual*47;
         for(int i=0;i<markers.Length;i++){var a=game.bots[i];var target=a.transform.position+Vector3.up*1.94f;var screen=game.playerCamera.WorldToScreenPoint(target);
             bool visible=a.Alive&&screen.z>0&&screen.z<25&&screen.x>0&&screen.x<Screen.width&&screen.y>0&&screen.y<Screen.height&&!Physics.Linecast(game.playerCamera.transform.position,target,1,QueryTriggerInteraction.Ignore);

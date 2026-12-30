@@ -104,6 +104,23 @@ namespace CopperCrossingTests
             for(int i=0;i<3;i++)PressActualButton("Settings","NEXT STYLE");
             Assert.That(Prop<int>(match,"SkinIndex"),Is.EqualTo(skinBefore));
             PressActualButton("Settings","BACK");yield return null;
+            PressActualButton("Home","LOADOUT");yield return null;
+            Assert.That(GameObject.Find("Loadout"),Is.Not.Null);
+            var finishes=Field<Material[]>(match,"skins");
+            var foreground=Field<GameObject>(match,"foreground");
+            var names=new[]{"COPPER","GLACIER","SAGE","VIOLET"};
+            for(int i=0;i<names.Length;i++){
+                PressActualButton("Loadout",names[i]);yield return null;
+                Assert.That(Prop<int>(match,"SkinIndex"),Is.EqualTo(i));
+                bool actualMaterial=false;
+                foreach(var renderer in foreground.GetComponentsInChildren<Renderer>(true))
+                    foreach(var material in renderer.sharedMaterials)if(material==finishes[i])actualMaterial=true;
+                Assert.That(actualMaterial,Is.True,"Selected finish isn't used by the live preview");
+                if(i==1)RuntimeFrame("runtime_loadout");
+            }
+            PressActualButton("Loadout",names[skinBefore]);yield return null;
+            PressActualButton("Loadout","BACK");yield return null;
+            Debug.Log("COPPER_NATIVE_LOADOUT_PASS 4 real_materials=true");
             PressActualButton("Home","CONTROL POINT");yield return null;
             Assert.That(Prop<bool>(match,"InMatch"),Is.True);
             Debug.Log("COPPER_NATIVE_UI_PASS home=true settings=true style=true start=true");Assert.That(GameObject.Find("Match"),Is.Not.Null,"Match HUD did not activate");
@@ -128,10 +145,50 @@ namespace CopperCrossingTests
             Debug.Log("COPPER_NATIVE_HUD_VALUES_PASS 4");
             Assert.That(Prop<int>(match,"Ammo"),Is.EqualTo(27));Assert.That(Prop<int>(match,"Reserve"),Is.EqualTo(95));
             Assert.That(Field<float>(player,"health"),Is.EqualTo(1000));
-            var starts=new Vector3[bots.Length];for(int i=0;i<bots.Length;i++)starts[i]=((Component)bots.GetValue(i)).transform.position;
+            var starts=new Vector3[bots.Length];
+            // Observe the actual two leg bones on all seven instantiated rigs.
+            // Only the test temporarily disables animation culling, so we can
+            // measure even the bots using flanks outside the player's camera.
+            var legs=new Transform[bots.Length,2];var animators=new Animator[bots.Length];
+            var priorCulling=new AnimatorCullingMode[bots.Length];
+            var minZ=new float[bots.Length,2];var maxZ=new float[bots.Length,2];var minY=new float[bots.Length,2];
+            var samples=new int[bots.Length];
+            for(int i=0;i<bots.Length;i++){
+                var bot=(Component)bots.GetValue(i);starts[i]=bot.transform.position;
+                var visual=Field<GameObject>(bot,"visual");Assert.That(visual,Is.Not.Null);
+                foreach(var bone in visual.GetComponentsInChildren<Transform>(true)){
+                    if(bone.name=="LeftFoot")legs[i,0]=bone;
+                    if(bone.name=="RightFoot")legs[i,1]=bone;
+                }
+                Assert.That(legs[i,0],Is.Not.Null);Assert.That(legs[i,1],Is.Not.Null);
+                animators[i]=visual.GetComponent<Animator>();Assert.That(animators[i],Is.Not.Null);
+                priorCulling[i]=animators[i].cullingMode;animators[i].cullingMode=AnimatorCullingMode.AlwaysAnimate;
+                for(int j=0;j<2;j++){minZ[i,j]=float.PositiveInfinity;maxZ[i,j]=float.NegativeInfinity;minY[i,j]=float.PositiveInfinity;}
+            }
             float startTime=Prop<float>(match,"Remaining");
             float deadline=Time.realtimeSinceStartup+65f;
-            for(int i=0;i<5000&&startTime-Prop<float>(match,"Remaining")<8f&&Time.realtimeSinceStartup<deadline;i++)yield return null;
+            for(int i=0;i<5000&&startTime-Prop<float>(match,"Remaining")<8f&&Time.realtimeSinceStartup<deadline;i++){
+                yield return null;
+                for(int k=0;k<bots.Length;k++){
+                    var bot=(Component)bots.GetValue(k);
+                    if(Prop<float>(bot,"Speed")<.85f)continue;
+                    samples[k]++;
+                    for(int j=0;j<2;j++){
+                        Vector3 relative=bot.transform.InverseTransformPoint(legs[k,j].position);
+                        minZ[k,j]=Mathf.Min(minZ[k,j],relative.z);maxZ[k,j]=Mathf.Max(maxZ[k,j],relative.z);
+                        minY[k,j]=Mathf.Min(minY[k,j],relative.y);
+                    }
+                }
+            }
+            int gaitCount=0;
+            for(int i=0;i<bots.Length;i++){
+                animators[i].cullingMode=priorCulling[i];
+                float left=maxZ[i,0]-minZ[i,0],right=maxZ[i,1]-minZ[i,1];
+                Debug.Log($"COPPER_LIVE_GAIT_BOT {i+1} samples={samples[i]} left_range={left:F3} right_range={right:F3} left_min_height={minY[i,0]:F3} right_min_height={minY[i,1]:F3}");
+                if(samples[i]>3&&left>.055f&&right>.055f&&minY[i,0]<.35f&&minY[i,1]<.35f&&minY[i,0]>-.25f&&minY[i,1]>-.25f)gaitCount++;
+            }
+            Assert.That(gaitCount,Is.EqualTo(7),"One or more actual rigged bots moved without a measured leg cycle");
+            Debug.Log("COPPER_LIVE_GAIT_PASS 7");
             Assert.That(startTime-Prop<float>(match,"Remaining"),Is.GreaterThan(7.5f),"Active match clock did not advance");
             int moved=0,blueMoved=0,orangeMoved=0;float maxTravel=0;
             float[] minX={float.PositiveInfinity,float.PositiveInfinity},maxX={float.NegativeInfinity,float.NegativeInfinity};

@@ -44,6 +44,7 @@ jobs:
           grep -q '^UNITY_CHARACTER_DETAIL_PASS 2 detail_models 2 compatible_lods 2 continuous_arms' unity-preflight.log
           grep -q '^UNITY_DECORATIVE_FINISH_PASS 5 variants geometry_unchanged=true' unity-preflight.log
           grep -q '^UNITY_DECORATIVE_FINISH_VERIFIED 5' unity-preflight.log
+          grep -q '^UNITY_FIELD_FINISH_VERIFIED 4' unity-preflight.log
           grep -q '^UNITY_SCENE_SURFACE_DEPTH_PASS .* contact=red_only' unity-preflight.log
           grep -q '^UNITY_SCENE_DEPTH_VERIFIED ' unity-preflight.log
           grep -q '^UNITY_GAMEPLAY_GRAPH_PASS 244 4 4' unity-preflight.log

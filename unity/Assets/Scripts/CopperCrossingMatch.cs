@@ -97,7 +97,13 @@ public sealed class CopperCrossingMatch : MonoBehaviour
     }
     public void TogglePause(){if(!InMatch||Finished)return;Paused=!Paused;moveFinger=lookFinger=-1;MoveVisual=Vector2.zero;fireHeld=false;hud.ShowPause(Paused);}
     public void ReturnToMenu(){foreground.SetActive(true);InMatch=false;Paused=Finished=false;moveFinger=lookFinger=-1;MoveVisual=Vector2.zero;fireHeld=false;hud.ShowHome();}
-    public void CycleSkin(){if(skins.Length==0)return;SkinIndex=(SkinIndex+1)%skins.Length;PlayerPrefs.SetInt("cc_skin",SkinIndex);PlayerPrefs.Save();ApplySkin();HudChanged?.Invoke();}
+    public void SetSkin(int index)
+    {
+        if(skins==null||index<0||index>=skins.Length)return;
+        SkinIndex=index;PlayerPrefs.SetInt("cc_skin",SkinIndex);PlayerPrefs.Save();
+        ApplySkin();HudChanged?.Invoke();
+    }
+    public void CycleSkin(){if(skins!=null&&skins.Length>0)SetSkin((SkinIndex+1)%skins.Length);}
     void ApplySkin(){if(skins.Length==0||!foreground)return;foreach(var r in foreground.GetComponentsInChildren<Renderer>(true)){var ms=r.sharedMaterials;bool dirty=false;for(int i=0;i<ms.Length;i++)if(ms[i]&&Array.Exists(skins,x=>x==ms[i])){ms[i]=skins[SkinIndex];dirty=true;}if(dirty)r.sharedMaterials=ms;}}
     public void ChangeSensitivity(float n){Sensitivity=Mathf.Clamp(Sensitivity+n,.45f,1.8f);PlayerPrefs.SetFloat("cc_sensitivity",Sensitivity);PlayerPrefs.Save();HudChanged?.Invoke();}
     public void ToggleAuto(){AutoPulse=!AutoPulse;PlayerPrefs.SetInt("cc_auto",AutoPulse?1:0);PlayerPrefs.Save();HudChanged?.Invoke();}
@@ -162,7 +168,7 @@ public sealed class CopperCrossingMatch : MonoBehaviour
         stepTime+=Player.Speed*dt*3.1f;float bob=Mathf.Min(1,Player.Speed/4.65f);
         playerCamera.transform.SetPositionAndRotation(Player.transform.position+Vector3.up*(1.70f+Mathf.Sin(stepTime*2f)*.018f*bob),Quaternion.Euler(pitch,yaw,0));
         aimBlend=Mathf.MoveTowards(aimBlend,aiming?1:0,dt*6.5f);playerCamera.fieldOfView=Mathf.Lerp(60,47,aimBlend);
-        foreground.transform.localPosition=baseForeground+new Vector3(-.25f*aimBlend+Mathf.Sin(stepTime)*.016f*bob,Mathf.Sin(stepTime*2f)*.016f*bob,0);
+        foreground.transform.localPosition=baseForeground+new Vector3(-.34f*aimBlend+Mathf.Sin(stepTime)*.014f*bob,Mathf.Sin(stepTime*2f)*.014f*bob,0);
         foreground.SetActive(Player.Alive);
     }
     void UpdateControl(float dt)

@@ -54,6 +54,8 @@ for prop in props:
     assert len(packed)==(1 if prop.stem.endswith('_lod') else 5)
     assert all('normalTexture' in mat for mat in packed) if not prop.stem.endswith('_lod') else True
 print('UNITY_DECORATIVE_FINISH_VERIFIED 5')
+assert (t/'FictionalProps/field_finish_color.jpg').read_bytes()==(root/'assets/unity-art/field_finish_color.jpg').read_bytes()
+print('UNITY_FIELD_FINISH_VERIFIED 4')
 
 assert w['materials'][0]['normalTexture']['index'] < len(w['textures'])
 contact=w['materials'][0]['occlusionTexture']['index']

@@ -77,5 +77,6 @@ for sex in m f; do
 done
 "$ARENA_PYTHON" "$SCRIPT_NATIVE" "$DEST_NATIVE"
 "$ARENA_PYTHON" "$POLISH_SCRIPT" "$VERIFY_ROOT"
+cp "$ROOT/assets/unity-art/field_finish_color.jpg" "$DEST/FictionalProps/field_finish_color.jpg"
 "$ARENA_PYTHON" "$VERIFY_SCRIPT" "$VERIFY_ROOT"
 echo "UNITY_INPUT_READY $DEST"

@@ -180,8 +180,8 @@ public static class CopperCrossingScene
         // Only the fictional game-art objects and the original hand mesh, never primitives.
         var foreground=new GameObject("First person visual composition");
         foreground.transform.SetParent(camera.transform,false);
-        foreground.transform.localPosition = new Vector3(.43f,-.32f,.74f);
-        foreground.transform.localRotation = Quaternion.Euler(0,-13,0);
+        foreground.transform.localPosition = new Vector3(.40f,-.22f,.92f);
+        foreground.transform.localRotation = Quaternion.Euler(0,-17,0);
         foreach(string name in new[]{"emitter_carbine_v3_ao.gltf","view_arms_v3_ao.gltf"})
         {
             var obj=Model("FictionalProps/"+name,foreground.transform,name);
@@ -209,11 +209,18 @@ public static class CopperCrossingScene
             .FirstOrDefault(m=>m&&m.name.IndexOf("Copper-orange",StringComparison.OrdinalIgnoreCase)>=0);
         if(!accent)throw new InvalidDataException("Original accent material missing");
         match.skins=new Material[4];match.skins[0]=accent;
-        var colors=new[]{"#e5e5e5","#6ac9dc","#92aa70","#c88eed"};
-        for(int i=1;i<4;i++){var skin=new Material(accent);skin.name="Copper-orange style "+i;
+        // Preserve the original material detail and UVs, but tint a neutral
+        // diffuse texture for alternate fictional finishes. Multiplying the
+        // old orange texture by cyan produced an unintended muddy olive.
+        var neutralFinish=Need<Texture2D>(Transfer+"FictionalProps/field_finish_color.jpg");
+        var colors=new[]{"#e5e5e5","#58c7da","#8daa67","#c48ce7"};
+        for(int i=1;i<4;i++){var skin=new Material(accent);skin.name="Original field style "+i;
+            if(skin.HasProperty("baseColorTexture"))skin.SetTexture("baseColorTexture",neutralFinish);
+            if(skin.HasProperty("_BaseMap"))skin.SetTexture("_BaseMap",neutralFinish);
             if(skin.HasProperty("baseColorFactor"))skin.SetColor("baseColorFactor",Hex(colors[i]));
             if(skin.HasProperty("_BaseColor"))skin.SetColor("_BaseColor",Hex(colors[i]));
             match.skins[i]=SaveMaterial("FieldStyle_"+i+".mat",skin);}
+        Debug.Log("UNITY_FIELD_FINISH_MATERIALS_READY 4");
         var goal=new GameObject("Control point A ring");goal.transform.SetParent(root.transform,false);
         var filter=goal.AddComponent<MeshFilter>();var ringMesh=new Mesh{name="Original capture ring"};
         var vertices=new Vector3[128];var triangles=new int[64*6];for(int i=0;i<64;i++){float angle=2*Mathf.PI*i/64;var d=new Vector3(Mathf.Cos(angle),0,Mathf.Sin(angle));vertices[i*2]=d*3.92f+Vector3.up*.034f;vertices[i*2+1]=d*4.05f+Vector3.up*.034f;int n=((i+1)%64)*2;int j=i*6;triangles[j]=i*2;triangles[j+1]=n;triangles[j+2]=i*2+1;triangles[j+3]=i*2+1;triangles[j+4]=n;triangles[j+5]=n+1;}
