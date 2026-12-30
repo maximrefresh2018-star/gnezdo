@@ -44,8 +44,20 @@ namespace CopperCrossingTests
         static void PressActualButton(string panel,string label)
         {
             var group=GameObject.Find(panel);Assert.That(group,Is.Not.Null,"Panel inactive: "+panel);
-            var child=group.transform.Find(label);Assert.That(child,Is.Not.Null,"Button missing: "+label);
+            // Transform.Find treats "/" as a path separator, even when it is
+            // literally part of the production UI label "SETTINGS / STYLE".
+            // Identify the exact, active direct child; do not skip the UI action.
+            Transform child=null;
+            foreach(Transform candidate in group.transform)
+            {
+                if(!string.Equals(candidate.name,label,StringComparison.Ordinal))continue;
+                Assert.That(child,Is.Null,"Ambiguous direct UI child: "+label);
+                child=candidate;
+            }
+            Assert.That(child,Is.Not.Null,"Button missing: "+label);
+            Assert.That(child.gameObject.activeInHierarchy,Is.True,"Inactive UI button: "+label);
             var button=child.GetComponent("Button");Assert.That(button,Is.Not.Null,"Not a native UI button: "+label);
+            Assert.That((bool)button.GetType().GetMethod("IsInteractable",Type.EmptyTypes).Invoke(button,null),Is.True,"Disabled UI button: "+label);
             var clicks=button.GetType().GetProperty("onClick").GetValue(button);
             clicks.GetType().GetMethod("Invoke",Type.EmptyTypes).Invoke(clicks,null);
         }
