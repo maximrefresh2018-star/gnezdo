@@ -14,3 +14,5 @@ The approved concept is an art direction target, not a render from our game. Pre
 2. Compare real rendered scene views with concept. Inspect wagon cover, saloon interior and trim, armored character clothing, HUD readability and contact shadows. Produce original art improvements, never fake a render with an image mock-up.
 3. Native offline 4v4 rules, health/armor/respawns, point control and team match, collision-based movement, route-based bots (244 connected nodes; an orphan waypoint excluded), settings and original color skins. Validate actual play and touch controls before delivery. No claim that compilation alone proves gameplay.
 4. Free Android virtual testing when an authorized APK download is available; real device profiling later. Do not send the owner a visual lab or untested intermediate APK.
+
+5. [Unity Build Automation integrated Play Mode tests](https://docs.unity.com/en-us/build-automation/reference/unit-tests) run the native scene before the Android export; verify boot, roster, actual movement, boundary/floor, pause, shield, respawn and two match modes. Test runner evidence is still a desktop Editor run, not Android touch performance.

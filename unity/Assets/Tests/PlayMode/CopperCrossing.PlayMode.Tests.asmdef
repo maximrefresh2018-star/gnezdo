@@ -1,0 +1,9 @@
+{
+  "name": "CopperCrossing.PlayMode.Tests",
+  "rootNamespace": "CopperCrossingTests",
+  "references": [],
+  "optionalUnityReferences": ["TestAssemblies"],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "autoReferenced": false
+}
