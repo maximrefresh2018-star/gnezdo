@@ -68,7 +68,11 @@ public static class CopperCrossingScene
     }
 
     // Unity Build Automation pre-export entry point.
-    public static void PreExport() => BuildScene();
+    public static void PreExport()
+    {
+        BuildScene();
+        CopperCrossingRenderEvidence.Capture();
+    }
     [MenuItem("Copper Crossing/Rebuild visual lab")]
     public static void BuildScene()
     {
