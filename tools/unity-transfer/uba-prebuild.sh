@@ -19,7 +19,10 @@ case "$os" in
    curl -fLSs --retry 2 -o "$download_dir/python.zip" 'https://www.python.org/ftp/python/3.13.13/python-3.13.13-embed-amd64.zip'
    echo "8766a8775746235e23cf5aee5027ab1060bb981d93110577adcf3508aa0cbd55  $download_dir/python.zip" | sha256sum -c -
    mkdir -p "$download_dir/python"
-   unzip -q "$download_dir/python.zip" -d "$download_dir/python"
+   # Windows has PowerShell even when the POSIX unzip utility is absent.
+   export ARENA_PY_ZIP="$(cygpath -am "$download_dir/python.zip")"
+   export ARENA_PY_DIR="$(cygpath -am "$download_dir/python")"
+   powershell.exe -NoProfile -NonInteractive -Command '$ErrorActionPreference="Stop"; Expand-Archive -LiteralPath $env:ARENA_PY_ZIP -DestinationPath $env:ARENA_PY_DIR -Force'
    export ARENA_PYTHON="$download_dir/python/python.exe"
   fi
   ;;
@@ -37,13 +40,13 @@ else
   CYGWIN*|MSYS*|MINGW*)
    curl -fLSs --retry 2 -o "$download_dir/godot.zip" 'https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_win64.exe.zip'
    echo "a7e86c1dcbf8a1846f5f26c3d35a2bdd222459b5fc74c52f13f4422941e38001  $download_dir/godot.zip" | sha256sum -c -
-   unzip -q "$download_dir/godot.zip" -d "$download_dir"
+   "$ARENA_PYTHON" -m zipfile -e "$(cygpath -am "$download_dir/godot.zip")" "$(cygpath -am "$download_dir")"
    export GODOT="$download_dir/Godot_v4.8-stable_win64_console.exe"
    ;;
   Linux*)
    curl -fLSs --retry 2 -o "$download_dir/godot.zip" 'https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip'
    echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  $download_dir/godot.zip" | sha256sum -c -
-   unzip -q "$download_dir/godot.zip" -d "$download_dir"
+   "$ARENA_PYTHON" -m zipfile -e "$download_dir/godot.zip" "$download_dir"
    export GODOT="$download_dir/Godot_v4.8-stable_linux.x86_64"
    chmod +x "$GODOT"
    ;;
