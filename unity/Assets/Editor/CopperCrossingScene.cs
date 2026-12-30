@@ -197,6 +197,7 @@ public static class CopperCrossingScene
         if(layout==null||layout.nodes.Length!=244||layout.edges.Length!=1756||layout.covers.Length!=133)
             throw new InvalidDataException("Invalid offline match layout");
         match.playerCamera=camera;match.foreground=foreground;match.bots=actors;
+        foreach(var actor in actors)actor.GetComponent<CopperCrossingCharacterPresentation>().viewer=camera;
         match.nodes=layout.nodes;match.edges=layout.edges;match.covers=layout.covers;
         match.spawnBlue=layout.spawnBlue;match.spawnOrange=layout.spawnOrange;
         match.hudFont=Need<Font>(Transfer+"FrontierHud.ttf");
@@ -364,9 +365,27 @@ public static class CopperCrossingScene
         var clip=clips.FirstOrDefault(x=>x.name.IndexOf(pose,StringComparison.OrdinalIgnoreCase)>=0);
         if(!clip) throw new InvalidDataException("Expected pose not imported: "+pose);
         clip.SampleAnimation(obj,index % 2 == 0 ? .14f : .29f);
-        var emitter=Model("FictionalProps/emitter_carbine_v3_lod.gltf",obj.transform,"Original game prop");
-        emitter.transform.localPosition=new Vector3(-.10f, male?1.24f:1.18f,-.36f);
-        emitter.transform.localScale=Vector3.one*.62f;
+        // Same credited rig/bind matrices, higher quality surface geometry close to the camera.
+        var presentation=actorRoot.AddComponent<CopperCrossingCharacterPresentation>();
+        var mainSkin=obj.GetComponentsInChildren<SkinnedMeshRenderer>(true).Single();
+        var lodSource=Need<GameObject>(Transfer+"Characters/ranger_"+variant+"_lod.gltf")
+            .GetComponentsInChildren<SkinnedMeshRenderer>(true).Single();
+        if(!mainSkin.sharedMesh||!lodSource.sharedMesh||mainSkin.bones.Length!=lodSource.bones.Length||
+           !mainSkin.bones.Select(b=>b.name).SequenceEqual(lodSource.bones.Select(b=>b.name)))
+            throw new InvalidDataException("Character LOD bone mismatch: "+variant);
+        var hiBind=mainSkin.sharedMesh.bindposes;var loBind=lodSource.sharedMesh.bindposes;
+        if(hiBind.Length!=loBind.Length)throw new InvalidDataException("Character LOD bind pose mismatch");
+        for(int i=0;i<hiBind.Length;i++)for(int k=0;k<16;k++)if(Mathf.Abs(hiBind[i][k]-loBind[i][k])>.0001f)
+            throw new InvalidDataException("Character LOD bind matrix mismatch");
+        presentation.skin=mainSkin;presentation.closeMesh=mainSkin.sharedMesh;presentation.distantMesh=lodSource.sharedMesh;
+        Transform Bone(string name)=>obj.GetComponentsInChildren<Transform>(true).Single(t=>t.name==name);
+        presentation.leftHand=Bone("LeftHand");presentation.rightHand=Bone("RightHand");
+        presentation.leftShoulder=Bone("LeftArm");presentation.rightShoulder=Bone("RightArm");
+        var emitter=Model("FictionalProps/emitter_carbine_v3_lod.gltf",obj.transform,"Original game art");
+        emitter.transform.localScale=Vector3.one*.52f;
+        presentation.decoration=emitter.transform;
+        presentation.RefreshArtPose();
+        Debug.Log($"UNITY_CHARACTER_PRESENTATION_READY index={index+1} detail={presentation.closeMesh.vertexCount} distant={presentation.distantMesh.vertexCount}");
         var actor=actorRoot.AddComponent<CopperCrossingActor>();actor.team=blue?0:1;actor.slot=blue?index+1:index-3;actor.visual=obj;
         actor.ready=ClipAsset(clips.FirstOrDefault(x=>x.name.IndexOf("Ready",StringComparison.OrdinalIgnoreCase)>=0),variant);
         actor.walk=ClipAsset(clips.FirstOrDefault(x=>x.name.IndexOf("Walk",StringComparison.OrdinalIgnoreCase)>=0),variant);

@@ -35,6 +35,7 @@ public static class CopperCrossingRenderEvidence
             camera.transform.rotation = Quaternion.LookRotation(new Vector3(-Mathf.Sin(.47f)*Mathf.Cos(.025f),Mathf.Sin(.025f),-Mathf.Cos(.47f)*Mathf.Cos(.025f)),Vector3.up);
             Render(camera,target,pixels,"plaza_alt");
             Debug.Log("UNITY_EDITOR_RENDER_EVIDENCE_PASS 2");
+            CaptureIndividualCharacters(camera,target,pixels);
         }
         finally
         {
@@ -44,6 +45,47 @@ public static class CopperCrossingRenderEvidence
             target.Release();
             UnityEngine.Object.DestroyImmediate(target);
             UnityEngine.Object.DestroyImmediate(pixels);
+        }
+    }
+
+    static void CaptureIndividualCharacters(Camera camera,RenderTexture target,Texture2D pixels)
+    {
+        var match=UnityEngine.Object.FindFirstObjectByType<CopperCrossingMatch>();
+        if(!match||match.bots.Length!=7)throw new InvalidDataException("Character render roster missing");
+        var oldMask=camera.cullingMask;var oldFlags=camera.clearFlags;
+        var oldColor=camera.backgroundColor;var oldFov=camera.fieldOfView;
+        bool foreground=match.foreground.activeSelf;
+        try{
+            match.foreground.SetActive(false);
+            camera.clearFlags=CameraClearFlags.SolidColor;
+            camera.backgroundColor=new Color(.18f,.21f,.25f);
+            camera.cullingMask=1<<30;camera.fieldOfView=36;
+            for(int i=0;i<match.bots.Length;i++)
+            {
+                var actor=match.bots[i];var art=actor.GetComponent<CopperCrossingCharacterPresentation>();
+                if(!art||!art.closeMesh)throw new InvalidDataException("Missing close character art");
+                art.RefreshArtPose();art.skin.sharedMesh=art.closeMesh;
+                var pieces=actor.visual.GetComponentsInChildren<Transform>(true);
+                int[] layers=new int[pieces.Length];
+                for(int k=0;k<pieces.Length;k++){layers[k]=pieces[k].gameObject.layer;pieces[k].gameObject.layer=30;}
+                try{
+                    var center=actor.transform.position+Vector3.up*1.28f;
+                    Vector3 hands=(art.leftHand.position+art.rightHand.position)*.5f;
+                    Vector3 shoulders=(art.leftShoulder.position+art.rightShoulder.position)*.5f;
+                    Vector3 front=Vector3.ProjectOnPlane(hands-shoulders,Vector3.up).normalized;
+                    if(front.sqrMagnitude<.1f)front=actor.transform.forward;
+                    var direction=(front+Vector3.Cross(Vector3.up,front)*.36f).normalized;
+                    camera.transform.position=center+direction*2.15f+Vector3.up*.12f;
+                    camera.transform.rotation=Quaternion.LookRotation(center-camera.transform.position,Vector3.up);
+                    Render(camera,target,pixels,$"character_{i+1:D2}");
+                }finally{
+                    for(int k=0;k<pieces.Length;k++)pieces[k].gameObject.layer=layers[k];
+                }
+            }
+            Debug.Log("UNITY_CHARACTER_RENDER_EVIDENCE_PASS 7");
+        }finally{
+            match.foreground.SetActive(foreground);
+            camera.cullingMask=oldMask;camera.clearFlags=oldFlags;camera.backgroundColor=oldColor;camera.fieldOfView=oldFov;
         }
     }
 

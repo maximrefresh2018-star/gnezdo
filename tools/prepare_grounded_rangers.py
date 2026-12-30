@@ -7,7 +7,8 @@ import bpy,sys,os,math,json
 from mathutils import Vector, Matrix, Quaternion
 src,out=sys.argv[sys.argv.index('--')+1:]
 bpy.ops.object.select_all(action='SELECT');bpy.ops.object.delete(use_global=False)
-bpy.ops.import_scene.gltf(filepath=src)
+detail=os.getenv("ARENA_DETAIL_RIG")=="1"
+bpy.ops.import_scene.gltf(filepath=src,merge_vertices=detail)
 arm=next(o for o in bpy.context.scene.objects if o.type=='ARMATURE')
 mesh=max((o for o in bpy.context.scene.objects if o.type=='MESH'),key=lambda o:len(o.data.polygons))
 for o in list(bpy.data.objects):
@@ -17,7 +18,7 @@ if arm.animation_data:
  arm.animation_data.action=None
  for track in list(arm.animation_data.nla_tracks):arm.animation_data.nla_tracks.remove(track)
 bpy.ops.object.select_all(action='DESELECT');mesh.select_set(True);bpy.context.view_layer.objects.active=mesh
-dec=mesh.modifiers.new('Mobile LOD','DECIMATE');dec.ratio=.047
+dec=mesh.modifiers.new('Mobile LOD','DECIMATE');dec.ratio=.125 if detail else .047
 bpy.ops.object.modifier_move_up(modifier=dec.name);bpy.ops.object.modifier_apply(modifier=dec.name)
 for f in mesh.data.polygons:f.use_smooth=True
 print('DECIMATED',len(mesh.data.polygons),flush=True)

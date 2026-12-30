@@ -66,6 +66,15 @@ case "$os" in
   POLISH_SCRIPT="$(cygpath -am "$POLISH_SCRIPT")"
   VERIFY_ROOT="$(cygpath -am "$ROOT")";;
 esac
+# Preserve Godot fallback sources. The transfer receives anatomically continuous
+# arms and a close-detail model for each of the two human rigs.
+"$ARENA_PYTHON" "$VERIFY_ROOT/tools/unity-transfer/prepare_character_art.py" \
+  "$VERIFY_ROOT/assets/view_arms.glb" "$DEST_NATIVE/FictionalProps/view_arms_v3_ao.glb"
+for sex in m f; do
+  cp "$DEST_NATIVE/Characters/ranger_${sex}.glb" "$DEST_NATIVE/Characters/ranger_${sex}_lod.glb"
+  cp "$VERIFY_ROOT/assets/unity-art/characters/ranger_${sex}_detail.glb" "$DEST_NATIVE/Characters/ranger_${sex}.glb"
+  cp "$VERIFY_ROOT/assets/unity-art/characters/ranger_${sex}_detail_b.jpg" "$DEST_NATIVE/Characters/ranger_${sex}_b.jpg"
+done
 "$ARENA_PYTHON" "$SCRIPT_NATIVE" "$DEST_NATIVE"
 "$ARENA_PYTHON" "$POLISH_SCRIPT" "$VERIFY_ROOT"
 "$ARENA_PYTHON" "$VERIFY_SCRIPT" "$VERIFY_ROOT"

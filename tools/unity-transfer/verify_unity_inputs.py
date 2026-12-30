@@ -14,7 +14,7 @@ w=json.loads((t/'CopperCrossingWorld.gltf').read_text())
 assert len(w['meshes'])==750 and len(w['images'])==88 and len(w['materials'])==91
 assert len(json.loads((t/'CopperCrossingMetadata.json').read_text())['collision_boxes'])==124
 models=list(t.rglob('*.gltf'))
-assert len(models)==13
+assert len(models)==15
 assert not list(t.rglob('*.glb')), 'Embedded texture assets must not be reimported twice'
 for p in models:
     d=json.loads(p.read_text())
@@ -28,6 +28,16 @@ for p in models:
     if p.stem.startswith('ranger_'):
         assert {'Ready','Walk','Stride'}<={a['name'] for a in d['animations']}
         assert d.get('skins')
+# The anatomical arm asset preserves both full meshes and material boundaries.
+hand=json.loads((t/'FictionalProps/view_arms_v3_ao.gltf').read_text())
+assert len(hand['meshes'])==2 and {n['name'] for n in hand['nodes']}=={'Gloved arm r','Gloved arm l'}
+for sex in 'mf':
+    detail=json.loads((t/'Characters'/f'ranger_{sex}.gltf').read_text())
+    lod=json.loads((t/'Characters'/f'ranger_{sex}_lod.gltf').read_text())
+    assert [detail['nodes'][n]['name'] for n in detail['skins'][0]['joints']]==[lod['nodes'][n]['name'] for n in lod['skins'][0]['joints']]
+    assert detail['accessors'][detail['meshes'][0]['primitives'][0]['indices']]['count']//3>39000
+    assert lod['accessors'][lod['meshes'][0]['primitives'][0]['indices']]['count']//3<18000
+print('UNITY_CHARACTER_DETAIL_PASS 2 detail_models 2 compatible_lods 2 continuous_arms')
 assert w['materials'][0]['normalTexture']['index'] < len(w['textures'])
 for name in ['glass','glass2','glass3']:
     mat=next(m for m in w['materials'] if m.get('name')==name)

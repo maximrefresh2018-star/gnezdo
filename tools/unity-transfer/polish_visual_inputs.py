@@ -16,6 +16,7 @@ def texture(j,p,filepath,name):
     out=p.parent/(p.stem+'_textures')/name
     shutil.copyfile(filepath,out)
     j.setdefault('images',[]).append({'uri':f'{p.stem}_textures/{name}'})
+    j.setdefault('samplers',[{'magFilter':9729,'minFilter':9987,'wrapS':10497,'wrapT':10497}])
     j.setdefault('textures',[]).append({'source':len(j['images'])-1,'sampler':0})
     return len(j['textures'])-1
 
@@ -66,9 +67,14 @@ for name,new,roughness,detail,scale in [
 save(p,j)
 p=transfer/'FictionalProps/view_arms_v3_ao.gltf';j=load(p)
 t=texture(j,p,source/'visual_weave_n.jpg','weave_normal.jpg')
-for name in ['Slate tactical cotton','Graphite textile gloves']:
+for name in ['Slate ripstop','Graphite glove']:
     m=material(j,name);m['normalTexture']={'index':t,'scale':.44}
 save(p,j)
+for sex in 'mf':
+    p=transfer/'Characters'/f'ranger_{sex}.gltf';j=load(p)
+    base=base_path(j,p,j['materials'][0])
+    shutil.copyfile(base,transfer/'Characters'/f'ranger_{sex}_a.jpg')
+print('UNITY_CHARACTER_TEXTURE_PASS 2')
 print('UNITY_VISUAL_POLISH_PASS ground_normal, warm_glass, warm_lanterns, authored_foreground_materials')
 
 # Flatten the validated original map graph for Unity JsonUtility.

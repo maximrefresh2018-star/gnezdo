@@ -255,7 +255,7 @@ def jpeg(im,quality=94):
 def process(s):
  j,b=read(SRC/f'ranger_{s}.glb');prim=j['meshes'][0]['primitives'][0];attrs=prim['attributes']
  arrays={k:ar(j,b,i) for k,i in attrs.items()};idx=ar(j,b,prim['indices']).reshape(-1)
- if len(idx)//3!=14099:raise ValueError('Use the original grounded 14,099-triangle GLB, not an already-costumed output')
+ if len(idx)//3 not in (14099,37498,37500):raise ValueError('Use an original grounded mesh, not an already-costumed output')
  xyz,filled=uvmap(arrays['POSITION'],arrays['TEXCOORD_0'],idx.reshape(-1,3))
  orig=get_image(j,b,'basecolor');normal=get_image(j,b,'normal');mr=get_image(j,b,'metallic')
  for team,pal in [('a',PAL_A),('b',PAL_B)]:
