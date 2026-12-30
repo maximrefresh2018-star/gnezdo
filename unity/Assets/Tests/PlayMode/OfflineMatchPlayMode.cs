@@ -25,7 +25,10 @@ namespace CopperCrossingTests
             // UBA runs tests before the normal pre-export hook. Generate the same game scene
             // from the already prepared transfer assets before entering Play Mode.
             var t=GetTypeFrom("CopperCrossingScene","Assembly-CSharp-Editor");
-            t.GetMethod("BuildScene",BindingFlags.Public|BindingFlags.Static).Invoke(null,null);
+            t.GetMethod("BuildSceneForTests",BindingFlags.Public|BindingFlags.Static).Invoke(null,null);
+            // The test runner must not remain alive indefinitely if it loses its execution scene.
+            GetTypeFrom("CopperCrossingPlayModeWatchdog","Assembly-CSharp-Editor")
+                .GetMethod("Arm",BindingFlags.Public|BindingFlags.Static).Invoke(null,null);
             Debug.Log("COPPER_PLAYMODE_SETUP_READY");
 #endif
         }
@@ -41,11 +44,15 @@ namespace CopperCrossingTests
         [UnityTest,Timeout(120000)]
         public IEnumerator RealArenaBootsAndRunsOfflineMatch()
         {
+            Debug.Log("COPPER_PLAYMODE_ENTERED");
 #if UNITY_EDITOR
-            yield return UnityEditor.SceneManagement.EditorSceneManager.LoadSceneAsyncInPlayMode(ScenePath,new LoadSceneParameters(LoadSceneMode.Single));
+            yield return UnityEditor.SceneManagement.EditorSceneManager.LoadSceneAsyncInPlayMode(ScenePath,new LoadSceneParameters(LoadSceneMode.Additive));
 #else
-            yield return SceneManager.LoadSceneAsync("SampleScene",LoadSceneMode.Single);
+            yield return SceneManager.LoadSceneAsync("SampleScene",LoadSceneMode.Additive);
 #endif
+            var arena=SceneManager.GetSceneByName("SampleScene");
+            Assert.That(arena.IsValid()&&arena.isLoaded,Is.True);
+            Assert.That(SceneManager.SetActiveScene(arena),Is.True);
             yield return null;
             var match=FindMatch();Assert.That(match,Is.Not.Null,"Generated offline scene didn't load");
             var bots=Field<Array>(match,"bots");Assert.That(bots.Length,Is.EqualTo(7));
@@ -59,15 +66,24 @@ namespace CopperCrossingTests
             Assert.That(Field<float>(player,"health"),Is.EqualTo(1000));
             var starts=new Vector3[bots.Length];for(int i=0;i<bots.Length;i++)starts[i]=((Component)bots.GetValue(i)).transform.position;
             float startTime=Prop<float>(match,"Remaining");
-            for(int i=0;i<1000&&startTime-Prop<float>(match,"Remaining")<3f;i++)yield return null;
-            Assert.That(startTime-Prop<float>(match,"Remaining"),Is.GreaterThan(2.5f),"Active match clock did not advance");
-            int moved=0;float maxTravel=0;
+            float deadline=Time.realtimeSinceStartup+65f;
+            for(int i=0;i<5000&&startTime-Prop<float>(match,"Remaining")<8f&&Time.realtimeSinceStartup<deadline;i++)yield return null;
+            Assert.That(startTime-Prop<float>(match,"Remaining"),Is.GreaterThan(7.5f),"Active match clock did not advance");
+            int moved=0,blueMoved=0,orangeMoved=0;float maxTravel=0;
+            float[] minX={float.PositiveInfinity,float.PositiveInfinity},maxX={float.NegativeInfinity,float.NegativeInfinity};
             for(int i=0;i<bots.Length;i++){
-                var b=(Component)bots.GetValue(i);float d=PlanarDistance(starts[i],b.transform.position);if(d>.3f)moved++;maxTravel=Mathf.Max(maxTravel,d);
+                var b=(Component)bots.GetValue(i);float d=PlanarDistance(starts[i],b.transform.position);int team=Field<int>(b,"team");if(d>.6f){moved++;if(team==0)blueMoved++;else orangeMoved++;}
+                maxTravel=Mathf.Max(maxTravel,d);minX[team]=Mathf.Min(minX[team],b.transform.position.x);maxX[team]=Mathf.Max(maxX[team],b.transform.position.x);
+                Debug.Log($"COPPER_BOT_OPENING team={team} slot={Field<int>(b,"slot")} start={starts[i]} end={b.transform.position} travel={d:F2}");
                 Assert.That(b.transform.position.y,Is.GreaterThan(-1.0f),"Bot passed through the arena floor");
                 Assert.That(Mathf.Abs(b.transform.position.x),Is.LessThan(27.5f),"Bot escaped the arena");
             }
             Assert.That(moved,Is.GreaterThanOrEqualTo(4),"Insufficient bot movement in a real running scene");
+            Assert.That(blueMoved,Is.GreaterThanOrEqualTo(2),"Blue team did not use two moving actors");
+            Assert.That(orangeMoved,Is.GreaterThanOrEqualTo(2),"Orange team did not use two moving actors");
+            Assert.That(maxX[0]-minX[0],Is.GreaterThan(2.5f),"Blue bots bunched into one lane");
+            Assert.That(maxX[1]-minX[1],Is.GreaterThan(2.5f),"Orange bots bunched into one lane");
+            Debug.Log($"COPPER_OPENING_SPACING blue_width={maxX[0]-minX[0]:F2} orange_width={maxX[1]-minX[1]:F2}");
             Call(match,"TogglePause");yield return null;
             Assert.That(Prop<bool>(match,"Paused"),Is.True);Assert.That(GameObject.Find("Pause"),Is.Not.Null);
             float frozen=Prop<float>(match,"Remaining");for(int f=0;f<3;f++)yield return null;
@@ -79,12 +95,13 @@ namespace CopperCrossingTests
             Assert.That(Prop<float>(player,"Speed"),Is.LessThan(.15f),"Movement failed to come to rest");
             Call(match,"TogglePause");yield return null;
             Component enemy=null;foreach(Component b in bots)if(Field<int>(b,"team")==1){enemy=b;break;}
-            Assert.That(enemy,Is.Not.Null);float oldShield=Field<float>(enemy,"shield");Call(match,"Damage",enemy,100f,0);
+            Assert.That(enemy,Is.Not.Null);Call(match,"Respawn",enemy);float oldShield=Field<float>(enemy,"shield");Call(match,"Damage",enemy,100f,0);
             Assert.That(Field<float>(enemy,"shield"),Is.LessThan(oldShield));
             // A game-rule operation is tested, not a real-world action.
             int score=Prop<int>(match,"BlueScore");Call(match,"Damage",enemy,2000f,0);
             Assert.That(Prop<bool>(enemy,"Alive"),Is.False);Assert.That(Prop<int>(match,"BlueScore"),Is.GreaterThan(score));
-            for(int i=0;i<1000&&!Prop<bool>(enemy,"Alive");i++)yield return null;
+            deadline=Time.realtimeSinceStartup+40f;
+            for(int i=0;i<5000&&!Prop<bool>(enemy,"Alive")&&Time.realtimeSinceStartup<deadline;i++)yield return null;
             Assert.That(Prop<bool>(enemy,"Alive"),Is.True,"Respawn never restored the actor");
             Call(match,"ReturnToMenu");yield return null;
             Assert.That(GameObject.Find("Home"),Is.Not.Null);Assert.That(Prop<bool>(match,"InMatch"),Is.False);
@@ -92,6 +109,10 @@ namespace CopperCrossingTests
             Assert.That(Prop<bool>(match,"ObjectiveMode"),Is.False);Assert.That(Prop<int>(match,"BlueScore"),Is.EqualTo(0));
             Call(match,"ReturnToMenu");
             Debug.Log($"COPPER_REAL_PLAYMODE_PASS roster=8 active_bots={moved} max_travel={maxTravel:F2} pause=true movement=true respawn=true modes=2");
+#if UNITY_EDITOR
+            GetTypeFrom("CopperCrossingPlayModeWatchdog","Assembly-CSharp-Editor")
+                .GetMethod("Disarm",BindingFlags.Public|BindingFlags.Static).Invoke(null,null);
+#endif
         }
     }
 }

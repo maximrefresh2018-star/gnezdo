@@ -76,7 +76,20 @@ public static class CopperCrossingScene
         CopperCrossingRenderEvidence.Capture();
     }
     [MenuItem("Copper Crossing/Rebuild visual lab")]
-    public static void BuildScene()
+    public static void BuildScene() => BuildSceneInternal(false);
+    // Keep the Test Framework's temporary runner scene alive during IPrebuildSetup.
+    public static void BuildSceneForTests()
+    {
+        var previous=SceneManager.GetActiveScene();
+        var scene=BuildSceneInternal(true);
+        if(!previous.IsValid()||!previous.isLoaded)
+            throw new InvalidOperationException("The PlayMode runner scene was unexpectedly unloaded.");
+        SceneManager.SetActiveScene(previous);
+        if(!EditorSceneManager.CloseScene(scene,true))
+            throw new InvalidOperationException("Could not close the prepared test arena.");
+        Debug.Log("COPPER_PLAYMODE_RUNNER_PRESERVED");
+    }
+    static Scene BuildSceneInternal(bool forTests)
     {
         if(!Directory.Exists(Transfer)) throw new InvalidDataException("Run the verified asset transfer first.");
         Directory.CreateDirectory(Generated);
@@ -87,7 +100,8 @@ public static class CopperCrossingScene
         if (metadata == null || metadata.collision_boxes == null || metadata.collision_boxes.Length != 124 ||
             metadata.mesh_count < 740 || metadata.triangle_count < 140000)
             throw new InvalidDataException("Transfer was incomplete");
-        var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, forTests?NewSceneMode.Additive:NewSceneMode.Single);
+        if(!SceneManager.SetActiveScene(scene))throw new InvalidOperationException("Cannot activate generated arena.");
         var root = new GameObject("Copper Crossing | Native URP offline arena");
         var world = Model("CopperCrossingWorld.gltf",root.transform,"Original generated 3D map");
         var meshes = world.GetComponentsInChildren<MeshRenderer>(true);
@@ -189,6 +203,7 @@ public static class CopperCrossingScene
         EditorSceneManager.MarkSceneDirty(scene);
         if (!EditorSceneManager.SaveScene(scene, ScenePath))
             throw new IOException("Unable to save migration scene");
+        if(!forTests){
         EditorBuildSettings.scenes = new[]{new EditorBuildSettingsScene(ScenePath,true)};
         PlayerSettings.productName="Copper Crossing";
         PlayerSettings.companyName="Copper Crossing";
@@ -198,8 +213,10 @@ public static class CopperCrossingScene
         PlayerSettings.allowedAutorotateToPortraitUpsideDown=false;
         PlayerSettings.allowedAutorotateToLandscapeLeft=true;
         PlayerSettings.allowedAutorotateToLandscapeRight=true;
+        }
         AssetDatabase.SaveAssets();
         Debug.Log($"UNITY_VISUAL_SCENE_READY meshes={meshes.Length} triangles={tri} colliders={metadata.collision_boxes.Length} characters=7");
+        return scene;
     }
 
     static void Environment(Transform root, Metadata data)

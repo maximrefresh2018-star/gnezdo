@@ -20,9 +20,10 @@ public sealed class CopperCrossingHud : MonoBehaviour
     {
         game=owner;font=chosenFont?chosenFont:Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         var root=new GameObject("Copper HUD",typeof(RectTransform),typeof(Canvas),typeof(CanvasScaler),typeof(GraphicRaycaster));
+        UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(root,gameObject.scene);
         var c=root.GetComponent<Canvas>();c.renderMode=RenderMode.ScreenSpaceOverlay;c.sortingOrder=10;
         var scaler=root.GetComponent<CanvasScaler>();scaler.uiScaleMode=CanvasScaler.ScaleMode.ScaleWithScreenSize;scaler.referenceResolution=new Vector2(1280,720);scaler.matchWidthOrHeight=.5f;canvas=root.GetComponent<RectTransform>();
-        if(!FindFirstObjectByType<EventSystem>())new GameObject("UI events",typeof(EventSystem),typeof(StandaloneInputModule));
+        if(!FindFirstObjectByType<EventSystem>()){var events=new GameObject("UI events",typeof(EventSystem),typeof(StandaloneInputModule));UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(events,gameObject.scene);}
         circle=MakeCircle();
         match=Group("Match");home=Group("Home");pause=Group("Pause");result=Group("Result");settings=Group("Settings");
         BuildMatch();BuildHome();BuildPause();BuildSettings();BuildResult();game.HudChanged+=Refresh;ShowHome();

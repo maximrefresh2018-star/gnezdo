@@ -66,7 +66,7 @@ public sealed class CopperCrossingMatch : MonoBehaviour
         routeCost=new float[nodes.Length];routePrevious=new int[nodes.Length];routeClosed=new bool[nodes.Length];
         graph=new List<int>[nodes.Length];for(int i=0;i<graph.Length;i++)graph[i]=new List<int>();
         for(int i=0;i+1<edges.Length;i+=2){int a=edges[i],b=edges[i+1];if(a<0||b<0||a>=graph.Length||b>=graph.Length)continue;graph[a].Add(b);graph[b].Add(a);}
-        var root=new GameObject("Local player");root.layer=8;
+        var root=new GameObject("Local player");UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(root,gameObject.scene);root.layer=8;
         Player=root.AddComponent<CopperCrossingActor>();Player.team=0;Player.slot=0;Player.localPlayer=true;
         roster=new CopperCrossingActor[8];roster[0]=Player;Array.Copy(bots,0,roster,1,7);
         foreach(var a in roster)a.Initialize(this);
@@ -186,7 +186,7 @@ public sealed class CopperCrossingMatch : MonoBehaviour
         Vector3 pos=a.transform.position;
         if(clock>=a.nextThink){a.nextThink=clock+.30f+a.slot*.031f;CopperCrossingActor enemy=null;float best=400;
             foreach(var x in roster)if(x.Alive&&x.team!=a.team){float d=(x.transform.position-pos).sqrMagnitude;if(d<best&&Clear(pos,x.transform.position)){enemy=x;best=d;}}
-            a.enemy=enemy;float side=a.team==0?1:-1;float lane=a.slot%2==0?1:-1;Vector3 goal;
+            a.enemy=enemy;float side=a.team==0?1:-1;float lane=a.slot==1?-1:1;Vector3 goal;
             if(a.slot==1||a.slot==3)goal=pos.z*side>8?new Vector3(lane*15,0,side*6):new Vector3(lane*11,0,-side*5);
             else goal=new Vector3(a.slot==2?side*5:side*1.6f,0,a.slot==2?side*6:side*1.5f);
             if(!ObjectiveMode&&enemy==null){foreach(var x in roster)if(x.Alive&&x.team!=a.team){float d=(x.transform.position-pos).sqrMagnitude;if(d<best){best=d;goal=x.transform.position+new Vector3(lane*2,0,side);}}}
