@@ -40,6 +40,7 @@ jobs:
           # Invoke exactly the hook used by Unity Build Automation.
           bash unity/prepare-transfer.sh 2>&1 | tee unity-preflight.log
           grep -q '^UNITY_INPUT_PREFLIGHT_PASS 13 750 88' unity-preflight.log
+          grep -q '^UNITY_GAMEPLAY_GRAPH_PASS 244 4 4' unity-preflight.log
           grep -q '^UNITY_INPUT_READY' unity-preflight.log
       - uses: actions/upload-artifact@v4
         if: always()

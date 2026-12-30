@@ -21,6 +21,8 @@ public static class CopperCrossingScene
         public float[] sun_rotation_godot;
         public int mesh_count, triangle_count;
     }
+    [Serializable] sealed class MatchLayout
+    { public Vector3[] nodes,covers,spawnBlue,spawnOrange; public int[] edges; }
     [Serializable] sealed class Box
     {
         public float[] center_godot, size, rotation_degrees_godot;
@@ -86,7 +88,7 @@ public static class CopperCrossingScene
             metadata.mesh_count < 740 || metadata.triangle_count < 140000)
             throw new InvalidDataException("Transfer was incomplete");
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-        var root = new GameObject("Copper Crossing | Native URP visual lab");
+        var root = new GameObject("Copper Crossing | Native URP offline arena");
         var world = Model("CopperCrossingWorld.gltf",root.transform,"Original generated 3D map");
         var meshes = world.GetComponentsInChildren<MeshRenderer>(true);
         if (meshes.Length < 740) throw new InvalidDataException("World GLB did not import all surfaces: "+meshes.Length);
@@ -122,7 +124,8 @@ public static class CopperCrossingScene
             new Vector3(1.7f,.015f,4.2f),new Vector3(-4.1f,.015f,6.3f),new Vector3(-6.1f,.015f,-2.5f),
             new Vector3(-.6f,.015f,-.5f),new Vector3(4.0f,.015f,-6),new Vector3(-3.5f,.015f,-9),new Vector3(10,.015f,-8)
         };
-        for(int i=0;i<positions.Length;i++) AddRanger(root.transform,positions[i],i);
+        var actors=new CopperCrossingActor[7];
+        for(int i=0;i<positions.Length;i++) actors[i]=AddRanger(root.transform,positions[i],i);
         var camObj=new GameObject("Player-height camera");
         camObj.transform.SetParent(root.transform,false);
         var camera=camObj.AddComponent<Camera>();
@@ -135,7 +138,7 @@ public static class CopperCrossingScene
         camera.allowMSAA=true;
         camera.GetUniversalAdditionalCameraData().renderPostProcessing=true;
         CopperCrossingVisualLab.SetPlazaPose(camera.transform);
-        var view = camera.gameObject.AddComponent<CopperCrossingVisualLab>();
+        camera.gameObject.AddComponent<AudioListener>();
 
         // Only the fictional game-art objects and the original hand mesh, never primitives.
         var foreground=new GameObject("First person visual composition");
@@ -154,14 +157,42 @@ public static class CopperCrossingScene
                 renderer.receiveShadows=false;
             }
         }
-        view.foreground=foreground;
+        var match=root.AddComponent<CopperCrossingMatch>();
+        var layout=JsonUtility.FromJson<MatchLayout>(File.ReadAllText(Transfer+"MatchLayout.json"));
+        if(layout==null||layout.nodes.Length!=244||layout.edges.Length!=1756||layout.covers.Length!=133)
+            throw new InvalidDataException("Invalid offline match layout");
+        match.playerCamera=camera;match.foreground=foreground;match.bots=actors;
+        match.nodes=layout.nodes;match.edges=layout.edges;match.covers=layout.covers;
+        match.spawnBlue=layout.spawnBlue;match.spawnOrange=layout.spawnOrange;
+        match.hudFont=Need<Font>(Transfer+"FrontierHud.ttf");
+        match.pulse=Need<AudioClip>(Transfer+"SFX/pulse.wav");match.reload=Need<AudioClip>(Transfer+"SFX/reload.wav");
+        match.heal=Need<AudioClip>(Transfer+"SFX/heal.wav");match.contact=Need<AudioClip>(Transfer+"SFX/contact.wav");
+        var accent=foreground.GetComponentsInChildren<Renderer>(true).SelectMany(r=>r.sharedMaterials)
+            .FirstOrDefault(m=>m&&m.name.IndexOf("Copper-orange",StringComparison.OrdinalIgnoreCase)>=0);
+        if(!accent)throw new InvalidDataException("Original accent material missing");
+        match.skins=new Material[4];match.skins[0]=accent;
+        var colors=new[]{"#e5e5e5","#6ac9dc","#92aa70","#c88eed"};
+        for(int i=1;i<4;i++){var skin=new Material(accent);skin.name="Copper-orange style "+i;
+            if(skin.HasProperty("baseColorFactor"))skin.SetColor("baseColorFactor",Hex(colors[i]));
+            if(skin.HasProperty("_BaseColor"))skin.SetColor("_BaseColor",Hex(colors[i]));
+            match.skins[i]=SaveMaterial("FieldStyle_"+i+".mat",skin);}
+        var goal=new GameObject("Control point A ring");goal.transform.SetParent(root.transform,false);
+        var filter=goal.AddComponent<MeshFilter>();var ringMesh=new Mesh{name="Original capture ring"};
+        var vertices=new Vector3[128];var triangles=new int[64*6];for(int i=0;i<64;i++){float angle=2*Mathf.PI*i/64;var d=new Vector3(Mathf.Cos(angle),0,Mathf.Sin(angle));vertices[i*2]=d*3.92f+Vector3.up*.034f;vertices[i*2+1]=d*4.05f+Vector3.up*.034f;int n=((i+1)%64)*2;int j=i*6;triangles[j]=i*2;triangles[j+1]=n;triangles[j+2]=i*2+1;triangles[j+3]=i*2+1;triangles[j+4]=n;triangles[j+5]=n+1;}
+        ringMesh.vertices=vertices;ringMesh.triangles=triangles;ringMesh.RecalculateNormals();ringMesh.RecalculateBounds();
+        var oldRing=AssetDatabase.LoadAssetAtPath<Mesh>(Generated+"CaptureRing.asset");if(oldRing){EditorUtility.CopySerialized(ringMesh,oldRing);UnityEngine.Object.DestroyImmediate(ringMesh);ringMesh=oldRing;}else AssetDatabase.CreateAsset(ringMesh,Generated+"CaptureRing.asset");filter.sharedMesh=ringMesh;
+        var ringShader=Shader.Find("Universal Render Pipeline/Unlit");if(!ringShader)throw new InvalidDataException("URP unlit missing");var ring=new Material(ringShader);ring.SetColor("_BaseColor",Hex("#50caff"));ring.SetFloat("_Cull",0);goal.AddComponent<MeshRenderer>().sharedMaterial=SaveMaterial("CaptureRing.mat",ring);
+        match.objectiveRing=goal.GetComponent<MeshRenderer>();
+        if(CopperCrossingMatch.OwnerFor(1,1)!=-1||CopperCrossingMatch.OwnerFor(1,0)!=0||CopperCrossingMatch.OwnerFor(0,1)!=1||!CopperCrossingActorValidation(match))throw new InvalidDataException("Offline match guard failed");
+        CopperCrossingEditorChecks.Validate(match);
+        Debug.Log("UNITY_OFFLINE_MATCH_SCENE_READY roster=8 nodes=244 edges=878");
         EditorSceneManager.MarkSceneDirty(scene);
         if (!EditorSceneManager.SaveScene(scene, ScenePath))
             throw new IOException("Unable to save migration scene");
         EditorBuildSettings.scenes = new[]{new EditorBuildSettingsScene(ScenePath,true)};
-        PlayerSettings.productName="Copper Crossing Visual Lab";
+        PlayerSettings.productName="Copper Crossing";
         PlayerSettings.companyName="Copper Crossing";
-        PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.Android,"com.coppercrossing.visuallab");
+        PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.Android,"com.coppercrossing.arena");
         PlayerSettings.defaultInterfaceOrientation=UIOrientation.AutoRotation;
         PlayerSettings.allowedAutorotateToPortrait=false;
         PlayerSettings.allowedAutorotateToPortraitUpsideDown=false;
@@ -181,9 +212,9 @@ public static class CopperCrossingScene
         RenderSettings.skybox=SaveMaterial("FrontierSky.mat",sky);
         RenderSettings.ambientMode=AmbientMode.Trilight;
         RenderSettings.ambientSkyColor=Hex("#bdcfe8");
-        RenderSettings.ambientEquatorColor=Hex("#b69d86");
+        RenderSettings.ambientEquatorColor=Hex("#a49488");
         RenderSettings.ambientGroundColor=Hex("#72523d");
-        RenderSettings.ambientIntensity=.84f;
+        RenderSettings.ambientIntensity=.76f;
         RenderSettings.fog=true;
         RenderSettings.fogMode=FogMode.Exponential;
         RenderSettings.fogColor=Hex("#c3b4a1");
@@ -197,8 +228,8 @@ public static class CopperCrossingScene
         sun.transform.rotation=Quaternion.LookRotation(dir);
         var light=sun.AddComponent<Light>();
         light.type=LightType.Directional;
-        light.color=Hex("#ffe0b9");
-        light.intensity=1.75f;
+        light.color=Hex("#ffe7ca");
+        light.intensity=1.62f;
         light.shadows=LightShadows.Soft;
         light.shadowStrength=.94f;
         light.shadowBias=.05f;
@@ -242,7 +273,7 @@ public static class CopperCrossingScene
             grade=profile.Add<ColorAdjustments>(true);
             AssetDatabase.AddObjectToAsset(grade,profile);
         }
-        grade.postExposure.Override(.19f);
+        grade.postExposure.Override(.12f);
         grade.contrast.Override(17f);
         grade.saturation.Override(12f);
         if(!profile.TryGet(out Bloom bloom))
@@ -256,13 +287,24 @@ public static class CopperCrossingScene
         EditorUtility.SetDirty(profile);
     }
 
-    static void AddRanger(Transform root, Vector3 origin, int index)
+    static bool CopperCrossingActorValidation(CopperCrossingMatch m)
+    {return CopperCrossingMatch.ValidRoster(m.bots)&&m.playerCamera&&m.foreground&&m.hudFont&&m.objectiveRing&&m.skins.Length==4&&m.spawnBlue.Length==4&&m.spawnOrange.Length==4&&m.bots.All(a=>a.visual&&a.ready&&a.walk&&a.stride);}
+    static AnimationClip ClipAsset(AnimationClip clip,string variant)
+    {
+        if(!clip)throw new InvalidDataException("Character motion missing");
+        string path=Generated+"Motion_"+variant+"_"+clip.name+".anim";
+        var result=AssetDatabase.LoadAssetAtPath<AnimationClip>(path);
+        var copy=UnityEngine.Object.Instantiate(clip);copy.name=clip.name;copy.legacy=false;
+        if(result){EditorUtility.CopySerialized(copy,result);UnityEngine.Object.DestroyImmediate(copy);return result;}
+        AssetDatabase.CreateAsset(copy,path);return copy;
+    }
+    static CopperCrossingActor AddRanger(Transform root, Vector3 origin, int index)
     {
         bool male=index%2==0; bool blue=index<3;
         string variant=male?"m":"f";
-        var obj=Model("Characters/ranger_"+variant+".gltf",root,$"{(blue?"Blue":"Orange")} operative {index+1}");
-        obj.transform.position=ConvertPoint(origin);
-        obj.transform.rotation=Quaternion.Euler(0,blue?180:0,0);
+        var actorRoot=new GameObject($"{(blue?"Blue":"Orange")} operative {index+1}");
+        actorRoot.transform.SetParent(root,false);actorRoot.transform.position=ConvertPoint(origin);actorRoot.transform.rotation=Quaternion.Euler(0,blue?180:0,0);
+        var obj=Model("Characters/ranger_"+variant+".gltf",actorRoot.transform,"Animated ranger mesh");
         obj.transform.localScale=Vector3.one*(male?1f:1.055f);
         var skin=Need<Texture2D>(Transfer+"Characters/ranger_"+variant+"_"+(blue?"a":"b")+".jpg");
         foreach(var renderer in obj.GetComponentsInChildren<SkinnedMeshRenderer>(true))
@@ -290,5 +332,10 @@ public static class CopperCrossingScene
         var emitter=Model("FictionalProps/emitter_carbine_v3_lod.gltf",obj.transform,"Original game prop");
         emitter.transform.localPosition=new Vector3(-.10f, male?1.24f:1.18f,-.36f);
         emitter.transform.localScale=Vector3.one*.62f;
+        var actor=actorRoot.AddComponent<CopperCrossingActor>();actor.team=blue?0:1;actor.slot=blue?index+1:index-3;actor.visual=obj;
+        actor.ready=ClipAsset(clips.FirstOrDefault(x=>x.name.IndexOf("Ready",StringComparison.OrdinalIgnoreCase)>=0),variant);
+        actor.walk=ClipAsset(clips.FirstOrDefault(x=>x.name.IndexOf("Walk",StringComparison.OrdinalIgnoreCase)>=0),variant);
+        actor.stride=ClipAsset(clips.FirstOrDefault(x=>x.name.IndexOf("Stride",StringComparison.OrdinalIgnoreCase)>=0),variant);
+        return actor;
     }
 }

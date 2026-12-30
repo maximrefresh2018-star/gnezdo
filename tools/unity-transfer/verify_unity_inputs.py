@@ -34,3 +34,20 @@ for name in ['glass','glass2','glass3']:
     assert mat['emissiveTexture']['index']==mat['pbrMetallicRoughness']['baseColorTexture']['index']
     assert 'KHR_materials_emissive_strength' not in mat.get('extensions',{})
 print('UNITY_INPUT_PREFLIGHT_PASS',len(models),len(w['meshes']),len(w['images']))
+
+layout=json.loads((t/'MatchLayout.json').read_text())
+assert len(layout['nodes'])==244 and len(layout['edges'])==1756 and len(layout['covers'])==133
+assert len(layout['spawnBlue'])==len(layout['spawnOrange'])==4
+assert all(0<=i<len(layout['nodes']) for i in layout['edges'])
+assert (t/'FrontierHud.ttf').stat().st_size>100000
+G=[set() for _ in layout['nodes']]
+for a,b in zip(layout['edges'][::2],layout['edges'][1::2]): G[a].add(b); G[b].add(a)
+seen={0}; pending=[0]
+while pending:
+    for i in G[pending.pop()]-seen: seen.add(i); pending.append(i)
+assert len(seen)==244
+for name in ('spawnBlue','spawnOrange'):
+    for spawn in layout[name]:
+        d=min(sum((spawn[k]-n[k])**2 for k in ('x','y','z')) for n in layout['nodes'])
+        assert d<16,(name,spawn,d)
+print('UNITY_GAMEPLAY_GRAPH_PASS',len(seen),len(layout['spawnBlue']),len(layout['spawnOrange']))

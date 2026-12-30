@@ -42,6 +42,13 @@ for name in ['glass','glass2','glass3']:
 for name in ['light','light2','light3']:
     m=material(j,name);m['emissiveFactor']=[1.,.51,.13]
     m['extensions']['KHR_materials_emissive_strength']['emissiveStrength']=1.5
+# Near-field trim and canvas get neutral worn fabric/paint values, not the
+# same orange-brown value as the wooden structural pieces.
+for name in ['trim','trim2','trim3','trim4','trim5','trim6']:
+    m=material(j,name);m['pbrMetallicRoughness']['baseColorFactor']=[.94,.89,.82,1.]
+for name in ['canvas','canvas2']:
+    m=material(j,name);m['pbrMetallicRoughness']['baseColorFactor']=[.98,.93,.87,1.]
+    m['pbrMetallicRoughness']['roughnessFactor']=.93
 save(p,j)
 
 p=transfer/'FictionalProps/emitter_carbine_v3_ao.gltf';j=load(p)
@@ -63,3 +70,21 @@ for name in ['Slate tactical cotton','Graphite textile gloves']:
     m=material(j,name);m['normalTexture']={'index':t,'scale':.44}
 save(p,j)
 print('UNITY_VISUAL_POLISH_PASS ground_normal, warm_glass, warm_lanterns, authored_foreground_materials')
+
+# Flatten the validated original map graph for Unity JsonUtility.
+layout=load(transfer/'CopperCrossingMetadata.json')
+def points(key):
+    return [dict(x=-v[0],y=v[1],z=v[2]) for v in layout[key]]
+# The original export has one isolated node (142, behind saloon collision).
+# Never let nearest-waypoint search select an unreachable node. Keep the 244
+# connected nodes and all 878 valid edges; remap rather than adding fake links.
+original=points('navigation_nodes');neighbors=[set() for _ in original]
+for a,b in layout['navigation_edges']:neighbors[a].add(b);neighbors[b].add(a)
+active=[i for i,n in enumerate(neighbors) if n];remap={old:new for new,old in enumerate(active)}
+assert len(original)==245 and len(active)==244 and len(layout['navigation_edges'])==878
+match=dict(nodes=[original[i] for i in active],covers=points('cover_anchors'),spawnBlue=points('spawn_blue'),spawnOrange=points('spawn_orange'),edges=[remap[x] for e in layout['navigation_edges'] for x in e])
+assert len(match['nodes'])==244 and len(match['edges'])==1756 and len(match['covers'])==133
+assert len(match['spawnBlue'])==len(match['spawnOrange'])==4
+save(transfer/'MatchLayout.json',match)
+shutil.copyfile(source/'hud-bold-italic.ttf',transfer/'FrontierHud.ttf')
+print('UNITY_MATCH_LAYOUT_PASS',len(match['nodes']),len(match['edges'])//2,len(match['covers']))
