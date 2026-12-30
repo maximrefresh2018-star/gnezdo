@@ -55,11 +55,27 @@ public static class CopperCrossingRenderEvidence
         var oldMask=camera.cullingMask;var oldFlags=camera.clearFlags;
         var oldColor=camera.backgroundColor;var oldFov=camera.fieldOfView;
         bool foreground=match.foreground.activeSelf;
+        var sun=RenderSettings.sun;
+        if(!sun)throw new InvalidDataException("Missing scene light for isolated portrait QA");
+        var oldSunRotation=sun.transform.rotation;
+        var oldSunColor=sun.color;var oldSunIntensity=sun.intensity;
+        var oldSunShadows=sun.shadows;var oldFog=RenderSettings.fog;
+        var oldAmbient=RenderSettings.ambientIntensity;
+        var fillObject=new GameObject("Temporary portrait fill");
+        var fill=fillObject.AddComponent<Light>();
+        fill.type=LightType.Directional;fill.color=new Color(.79f,.87f,1f);
+        fill.intensity=.72f;fill.shadows=LightShadows.None;fill.cullingMask=1<<30;
         try{
             match.foreground.SetActive(false);
             camera.clearFlags=CameraClearFlags.SolidColor;
-            camera.backgroundColor=new Color(.18f,.21f,.25f);
+            camera.backgroundColor=new Color(.28f,.32f,.37f);
+            // Studio lights affect these isolated QA images only. Keep the
+            // actual scene composition and lighting unchanged after capture.
+            sun.color=new Color(1f,.96f,.9f);sun.intensity=2.1f;
+            sun.shadows=LightShadows.None;RenderSettings.fog=false;
+            RenderSettings.ambientIntensity=1f;
             camera.cullingMask=1<<30;camera.fieldOfView=36;
+            int accepted=0;
             for(int i=0;i<match.bots.Length;i++)
             {
                 var actor=match.bots[i];var art=actor.GetComponent<CopperCrossingCharacterPresentation>();
@@ -77,19 +93,28 @@ public static class CopperCrossingRenderEvidence
                     var direction=(front+Vector3.Cross(Vector3.up,front)*.36f).normalized;
                     camera.transform.position=center+direction*2.15f+Vector3.up*.12f;
                     camera.transform.rotation=Quaternion.LookRotation(center-camera.transform.position,Vector3.up);
-                    Render(camera,target,pixels,$"character_{i+1:D2}");
+                    Vector3 side=Vector3.Cross(Vector3.up,direction).normalized;
+                    sun.transform.rotation=Quaternion.LookRotation(-(direction+side*.36f+Vector3.up*.62f),Vector3.up);
+                    fill.transform.rotation=Quaternion.LookRotation(-(direction-side*.8f+Vector3.up*.25f),Vector3.up);
+                    if(Render(camera,target,pixels,$"character_{i+1:D2}"))accepted++;
                 }finally{
                     for(int k=0;k<pieces.Length;k++)pieces[k].gameObject.layer=layers[k];
                 }
             }
+            if(accepted!=match.bots.Length)
+                throw new InvalidDataException($"Character render quality {accepted}/{match.bots.Length}. All individual frames were saved for review.");
             Debug.Log("UNITY_CHARACTER_RENDER_EVIDENCE_PASS 7");
         }finally{
+            UnityEngine.Object.DestroyImmediate(fillObject);
+            sun.transform.rotation=oldSunRotation;sun.color=oldSunColor;
+            sun.intensity=oldSunIntensity;sun.shadows=oldSunShadows;
+            RenderSettings.fog=oldFog;RenderSettings.ambientIntensity=oldAmbient;
             match.foreground.SetActive(foreground);
             camera.cullingMask=oldMask;camera.clearFlags=oldFlags;camera.backgroundColor=oldColor;camera.fieldOfView=oldFov;
         }
     }
 
-    static void Render(Camera camera,RenderTexture target,Texture2D pixels,string id)
+    static bool Render(Camera camera,RenderTexture target,Texture2D pixels,string id)
     {
         // Use the supported URP camera render request and include its actual post-processing.
         var request=new UniversalRenderPipeline.SingleCameraRequest { destination=target };
@@ -114,7 +139,29 @@ public static class CopperCrossingRenderEvidence
         double mean=sum/data.Length;
         double deviation=Math.Sqrt(Math.Max(0,squares/data.Length-mean*mean));
         double pinkFraction=(double)pink/data.Length;
-        if(mean<6 || mean>249 || deviation<8 || pinkFraction>.05)
+        bool portrait=id.StartsWith("character_",StringComparison.Ordinal);
+        bool valid=true;
+        if(portrait)
+        {
+            // Uniform background cannot pass on its own. Count visible pixels
+            // that differ materially from the corner background and require
+            // enough portrait coverage plus useful contrast within the subject.
+            var background=data[0];int visible=0;double subjectSum=0,subjectSquares=0;
+            foreach(var c in data)
+            {
+                if(Math.Abs(c.r-background.r)+Math.Abs(c.g-background.g)+Math.Abs(c.b-background.b)<30)continue;
+                double l=.2126*c.r+.7152*c.g+.0722*c.b;
+                visible++;subjectSum+=l;subjectSquares+=l*l;
+            }
+            double coverage=(double)visible/data.Length;
+            double subjectMean=visible==0?0:subjectSum/visible;
+            double subjectSpread=visible==0?0:Math.Sqrt(Math.Max(0,subjectSquares/visible-subjectMean*subjectMean));
+            if(coverage<.08||coverage>.8||subjectMean<35||subjectSpread<13)
+                valid=false;
+            Debug.Log($"UNITY_QA_PORTRAIT_SUBJECT {id} coverage={coverage:P1} mean={subjectMean:F1} spread={subjectSpread:F1}");
+        }
+        if(mean<6 || mean>249 || deviation<8 || pinkFraction>.05)valid=false;
+        if(!portrait&&!valid)
             throw new InvalidDataException($"Invalid rendered evidence {id}: mean={mean:F1}, spread={deviation:F1}, pink={pinkFraction:P2}");
         byte[] image=pixels.EncodeToJPG(84);
         if(image==null || image.Length<8000) throw new InvalidDataException("Rendered image is missing or unexpectedly small.");
@@ -129,5 +176,7 @@ public static class CopperCrossingRenderEvidence
             Debug.Log($"UNITY_QA_FRAME_CHUNK {id} {i:D4} {encoded.Substring(start,Math.Min(ChunkSize,encoded.Length-start))}");
         }
         Debug.Log($"UNITY_QA_FRAME_END {id} {chunks} mean={mean:F1} spread={deviation:F1} pink={pinkFraction:P2}");
+        if(!valid)Debug.LogWarning($"UNITY_QA_PORTRAIT_REVIEW {id}");
+        return valid;
     }
 }

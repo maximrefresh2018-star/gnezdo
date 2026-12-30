@@ -38,6 +38,23 @@ for sex in 'mf':
     assert detail['accessors'][detail['meshes'][0]['primitives'][0]['indices']]['count']//3>39000
     assert lod['accessors'][lod['meshes'][0]['primitives'][0]['indices']]['count']//3<18000
 print('UNITY_CHARACTER_DETAIL_PASS 2 detail_models 2 compatible_lods 2 continuous_arms')
+props=sorted((t/'FictionalProps').glob('emitter_*.gltf'))
+assert len(props)==5
+for prop in props:
+    d=json.loads(prop.read_text())
+    packed=[]
+    for mat in d['materials']:
+        pbr=mat.get('pbrMetallicRoughness',{})
+        if 'metallicRoughnessTexture' in pbr:
+            i=pbr['metallicRoughnessTexture']['index']
+            filename=d['images'][d['textures'][i]['source']]['uri']
+            assert filename.endswith('_linear.png')
+            assert (prop.parent/filename).read_bytes()[:8]==b'\x89PNG\r\n\x1a\n'
+            packed.append(mat)
+    assert len(packed)==(1 if prop.stem.endswith('_lod') else 5)
+    assert all('normalTexture' in mat for mat in packed) if not prop.stem.endswith('_lod') else True
+print('UNITY_DECORATIVE_FINISH_VERIFIED 5')
+
 assert w['materials'][0]['normalTexture']['index'] < len(w['textures'])
 for name in ['glass','glass2','glass3']:
     mat=next(m for m in w['materials'] if m.get('name')==name)

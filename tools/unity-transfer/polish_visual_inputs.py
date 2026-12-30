@@ -3,7 +3,7 @@ Keep source world geometry, gameplay collision, human assets and Godot fallback 
 The new textures are authored color remaps and a baked normal blend from the
 project's credited/original existing materials; no third-party art is downloaded.
 """
-import json,sys,shutil
+import json,sys,shutil,struct,zlib,math,random
 from pathlib import Path
 root=Path(sys.argv[1]).resolve()
 transfer=root/'unity/Assets/Transfer'
@@ -14,7 +14,7 @@ def load(p): return json.loads(p.read_text(encoding='utf-8'))
 def save(p,j): p.write_text(json.dumps(j,separators=(',',':')),encoding='utf-8')
 def texture(j,p,filepath,name):
     out=p.parent/(p.stem+'_textures')/name
-    shutil.copyfile(filepath,out)
+    if filepath.resolve()!=out.resolve(): shutil.copyfile(filepath,out)
     j.setdefault('images',[]).append({'uri':f'{p.stem}_textures/{name}'})
     j.setdefault('samplers',[{'magFilter':9729,'minFilter':9987,'wrapS':10497,'wrapT':10497}])
     j.setdefault('textures',[]).append({'source':len(j['images'])-1,'sampler':0})
@@ -52,19 +52,71 @@ for name in ['canvas','canvas2']:
     m['pbrMetallicRoughness']['roughnessFactor']=.93
 save(p,j)
 
-p=transfer/'FictionalProps/emitter_carbine_v3_ao.gltf';j=load(p)
-for name,new,roughness,detail,scale in [
-    ('Copper-orange field enamel','copper_color.jpg',.52,'visual_copper_n.jpg',.54),
-    ('Ivory weathered ceramic','ivory_color.jpg',.57,'visual_ivory_n.jpg',.52),
-    ('Graphite forged ceramic',None,.61,'visual_graphite_n.jpg',.42),
-    ('Exposed brushed edge metal',None,.43,'visual_edge_n.jpg',.38),
-]:
-    m=material(j,name)
-    if new:shutil.copyfile(art/new,base_path(j,p,m))
-    m['pbrMetallicRoughness']['roughnessFactor']=roughness
-    t=texture(j,p,source/detail,detail.replace('_n.jpg','_normal.jpg'))
-    m['normalTexture']={'index':t,'scale':scale}
-save(p,j)
+# Original fictional decorative prop surfaces only. Keep every generated vertex,
+# index, mesh, UV, animation and silhouette unchanged. A tiny packed material
+# texture gives the painted, ceramic and brushed surfaces distinct responses
+# without relying on a glossy uniform material. PNG is generated with stdlib.
+def finish_map(path,roughness,metallic,seed,brushed=False):
+    size=128;rng=random.Random(seed)
+    scan=[]
+    noise=[rng.uniform(-1,1) for _ in range(size)]
+    for y in range(size):
+        row=bytearray([0])
+        for x in range(size):
+            coarse=math.sin(x*.17+y*.09)+.55*math.sin(y*.35-x*.07)
+            grain= rng.uniform(-1,1)*.040
+            if brushed: grain+=noise[y]*.034
+            wear=max(0,math.sin(x*.55+y*.76)-.94)*.90
+            r=max(.25,min(.95,roughness+coarse*.032+grain-wear*.23))
+            m=max(0,min(1,metallic+coarse*.016+grain*.25+wear*.08))
+            row.extend((255,round(r*255),round(m*255)))
+        scan.append(row)
+    def chunk(t,data):
+        return struct.pack('>I',len(data))+t+data+struct.pack('>I',zlib.crc32(t+data)&0xffffffff)
+    path.write_bytes(b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',size,size,8,2,0,0,0))+chunk(b'IDAT',zlib.compress(b''.join(scan),9))+chunk(b'IEND',b''))
+
+finish={
+    'Copper-orange field enamel':('copper_color.jpg',.57,.14,'visual_copper_n.jpg',.64,[.84,.92,.97,1.]),
+    'Ivory weathered ceramic':('ivory_color.jpg',.61,.12,'visual_ivory_n.jpg',.62,[.93,.95,.98,1.]),
+    'Graphite forged ceramic':(None,.60,.21,'visual_graphite_n.jpg',.53,[1.04,1.04,1.04,1.]),
+    'Exposed brushed edge metal':(None,.44,.69,'visual_edge_n.jpg',.48,None),
+    'Dark rubberized shell':(None,.86,.025,'visual_weave_n.jpg',.36,None),
+}
+props=sorted((transfer/'FictionalProps').glob('emitter_*.gltf'))
+assert len(props)==5
+for p in props:
+    j=load(p)
+    before=json.dumps([j[k] for k in ('meshes','accessors','bufferViews','buffers','nodes')],sort_keys=True)
+    made=0
+    for m in j['materials']:
+        name=m.get('name','')
+        if name.startswith('Premium atlas '):
+            # One compact atlas for distance. No per-material normal textures.
+            new,rough,metal,detail,scale,factor=None,.74,.06,None,0,None
+        elif name in finish:
+            new,rough,metal,detail,scale,factor=finish[name]
+        else:
+            continue
+        pbr=m['pbrMetallicRoughness']
+        if new: shutil.copyfile(art/new,base_path(j,p,m))
+        if factor:
+            # glTF factors are clamped to valid [0,1] range.
+            pbr['baseColorFactor']=[min(1,x) for x in factor]
+        key='surface_%02d'%made
+        path=p.parent/(p.stem+'_textures')/(key+'_linear.png')
+        finish_map(path,rough,metal,127+made,name=='Exposed brushed edge metal')
+        t=texture(j,p,path,path.name)
+        pbr['metallicRoughnessTexture']={'index':t}
+        pbr['metallicFactor']=1.
+        pbr['roughnessFactor']=1.
+        if detail:
+            t=texture(j,p,source/detail,detail.replace('_n.jpg','_normal.jpg'))
+            m['normalTexture']={'index':t,'scale':scale}
+        made+=1
+    assert made==(1 if p.stem.endswith('_lod') else 5),(p.name,made)
+    assert before==json.dumps([j[k] for k in ('meshes','accessors','bufferViews','buffers','nodes')],sort_keys=True)
+    save(p,j)
+print('UNITY_DECORATIVE_FINISH_PASS 5 variants geometry_unchanged=true')
 p=transfer/'FictionalProps/view_arms_v3_ao.gltf';j=load(p)
 t=texture(j,p,source/'visual_weave_n.jpg','weave_normal.jpg')
 for name in ['Slate ripstop','Graphite glove']:
