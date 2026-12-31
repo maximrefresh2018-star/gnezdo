@@ -72,3 +72,20 @@ COPPER_CHARACTER_VARIANT=full blender -b -P tools/art-workbench/finalize_charact
 ```
 The resulting full character bind-pose GLB passed the same Godot loader/motion test: 78 joints, 49 samples, max wrist gap 0.000004522 m, cuff gap 0, independent fingertip motion 0.020245 m. Neutral art, not a Unity gameplay-ready animation or APK.
 The user also rejected the chunky original decorative game-art shape. All four existing variants were viewed and rejected as too similar. `frontier_art_concept.py` is an alternative exterior-only original digital game prop experiment with baked surface maps and a distinct rear silhouette. Both studio variants remained too simple compared with the supplied Guns of Boom visual reference; don't treat as the approved design. No map changes, no gameplay logic changes, no Unity build or quota consumed.
+
+## 12:31 artist-authored alternative and combined pose review
+A promising licensed original fictional game-art exterior was located: **SciFi Weapon**, SatySaty, OpenGameArt, CC0 1.0, https://opengameart.org/content/scifi-weapon. The original author listing and precise license were verified before downloading only the BLEND and 1K raster-map archive. The pinned source hashes and attribution are in `licensed_art/source_manifest.json`. No protected soundtrack or other audio, no source-asset script execution, and no functional-device design. Two paint palettes are original adaptations of the author's worn texture atlas. The darker steel version is visually more detailed than the rejected chunky originals. Decimation reduced the visual mesh from 64,078 to 14,672 triangles while preserving the original PBR maps and silhouette; no device FPS result has been obtained.
+
+```sh
+ROOT="$PWD/tools/art-workbench"
+OUT="$ROOT/licensed-inputs"
+python "$ROOT/licensed_art/download_art.py" "$OUT"
+python "$ROOT/licensed_art/unpack_art_maps.py" "$OUT/texture_1k.7z" "$OUT/maps"
+python "$ROOT/licensed_art/recolor_art.py" "$OUT"
+blender --disable-autoexec -b "$OUT/scifi_weapon.blend" -P "$ROOT/licensed_art/prepare_studio.py" -- "$OUT" steel
+blender -b -P "$ROOT/licensed_art/optimize_visual_art.py" -- "$OUT"
+blender -b -P "$ROOT/character_combined_study.py" -- "$OUT/candidate-steel-mobile.glb" "$ROOT"
+blender -b -P "$ROOT/character_viewmodel_candidate.py" -- "$OUT/candidate-steel-mobile.glb" "$ROOT"
+```
+
+`character_combined_study.py` privately stages the complete avatar and the licensed art mesh together, retaining the corrected shoulders/torso; the same full-body art pose was reviewed from both three-quarter angles and 60°/47° camera projections. The rest-pose wrist checks passed, but the equal-geometry first-person presentation suffered clipping and arm occlusion. Repeated camera-layer variants failed the visible-cut acceptance gate. The separate first-person viewmodel art study closes the visible silhouette by moving shoulder trim off-screen and renders both 60° and 47° projection. It still needs improved hand silhouette and pose before sending to the user. No new preview has been shared after the user's 12:17 instruction. No map changes, Unity build, device FPS test or Unity production branch changes.

@@ -1,0 +1,12 @@
+{
+  "title": "SciFi Weapon (visual game art)",
+  "artist": "SatySaty",
+  "source": "https://opengameart.org/content/scifi-weapon",
+  "license": "CC0 1.0",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "files": [
+    {"url": "https://opengameart.org/sites/default/files/scifi_weapon.blend", "name": "scifi_weapon.blend", "sha256": "65317b1e8e7bcb6890610c3a7d25c10da605c42c7215a5591915ca284ca59f8d"},
+    {"url": "https://opengameart.org/sites/default/files/texture_1k.7z", "name": "texture_1k.7z", "sha256": "292099fbe211261e7c2c4b475810b81df7979010be996becd6107faec4b08fdc"}
+  ],
+  "changes": "Rebuilt two render materials using the creator's raster maps, recolored paint atlas, optimized the visible exterior mesh for game rendering. Only visual game-art files used. No gameplay, real-world device, protected music, HDRI, source references or executable asset scripts used."
+}
