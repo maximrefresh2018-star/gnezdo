@@ -1,0 +1,22 @@
+{
+  "Hand_Glove_L.gltf": {
+    "relative_path": "model/Hand_Glove_L.gltf",
+    "sha256": "5afa8503d009e1f024a08ad917729a3ebe50a8f9485681167a3446e7458a7264"
+  },
+  "Hand_Glove_R.gltf": {
+    "relative_path": "model/Hand_Glove_R.gltf",
+    "sha256": "921be5c8095500818e8647dc9258552eaf5cdfcf54f71c7122dd7ffbe9180012"
+  },
+  "glove_caucasian_green_camo.png": {
+    "relative_path": "textures/glove_caucasian_green_camo.png",
+    "sha256": "fad988a30a212c5d50d480ed8879c49b690b793c74962d14a58bc22051b17c16"
+  },
+  "glove_fingerless_normal.png": {
+    "relative_path": "textures/glove_fingerless_normal.png",
+    "sha256": "1e37aa56e17acccef56186245a9bbe159a5bce46c2b9f767860372c25a31a936"
+  },
+  "glove_fingerless_occlusionRoughnessMetallic.png": {
+    "relative_path": "textures/glove_fingerless_occlusionRoughnessMetallic.png",
+    "sha256": "0e727de9ccc79eb2377e5f7bd7acaf6b39f33dbf495818bcbf55ce9d05e0225c"
+  }
+}
