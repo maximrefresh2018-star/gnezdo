@@ -32,3 +32,16 @@ Run the same map, poses and camera with the optional lighting preset:
 COPPER_ART_LIGHT=daylight blender -b -P tools/art-workbench/arena_wardrobe.py -- "$PWD/tools/art-workbench"
 ```
 The standalone lighting experiment increases sky fill, uses a softer warmer key and modest exposure. Both renders are 1280x576. On the lower-left half of the same view (rows 37%-100%, columns 0%-50%), median display luma rose from 0.183 to 0.273; the fraction below 0.15 fell from 40.6% to 24.8%. Luma here is display-encoded RGB weighted by 0.2126/0.7152/0.0722, not a physical lighting measurement. The art test makes the street and blue character easier to read without changing geometry or poses. The hand silhouette still fails the visual acceptance gate; this is not a new game build or engine-level visual validation. Blender's local build lacks OpenImageDenoise, so the repeatable preset uses 32 CPU samples without denoising. No production settings, runtime files, or Unity quota changed.
+
+## Character-only wrist and sleeve correction
+The user's 10:05 instruction freezes the map and lighting: this work touches character art only. Earlier authoring used guessed wrist locations instead of evaluated character wrist joints. A neutral character-only inspection from three angles exposed gaps and jagged garment ends; attached gloves moved independently. The correction preserves the original arm lengths, normalizes avatar centimeters to metres, trims sleeve ends on a plane without discarding UVs/weights, adds separate fitted fabric cuffs, places the independent gloved meshes at evaluated wrist joints and parents to the actual avatar joints. The character-only art study uses neutral hands, no map or prop. It still needs final artistic polish and an in-game presentation check.
+
+```sh
+python tools/art-workbench/download_hands.py
+python tools/art-workbench/prepare_hands.py
+blender -b -P tools/art-workbench/character_arm_study.py -- "$PWD/tools/art-workbench"
+blender -b -P tools/art-workbench/finalize_character_arm.py -- "$PWD/tools/art-workbench"
+blender -b -P tools/art-workbench/verify_character_arm.py -- "$PWD/tools/art-workbench"
+```
+
+The editable study saves a packed blend, the finalizer makes the displayed neutral pose the bind pose and exports a rigged GLB. This is necessary because direct export of the posed nested rig displaced the gloves on reimport (a mixed-scale and bind-pose mismatch); direct export is deliberately excluded. Reimport of the final 3-armature GLB passed 25 neutral-elbow motion samples, worst wrist joint separation 0.00000723 m, worst forearm length error 0.000000119 m. Both 26-bone glove rigs and cuffs remained parented to the intended joints. Reimported geometry was also visually rendered. This verifies wrist attachment, not final anatomy or contact with any prop, and not a Unity build. The current character art is not integrated into gameplay; no map, production source, APK, or Unity quota was changed. Do not treat the neutral render as a screenshot of gameplay.
