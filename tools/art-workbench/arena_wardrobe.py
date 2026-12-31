@@ -1,4 +1,4 @@
-import bpy,math,sys,json
+import bpy,math,sys,json,os
 from pathlib import Path
 from mathutils import Vector,Matrix
 r=Path(sys.argv[-1]);bpy.ops.object.select_all(action='SELECT');bpy.ops.object.delete(use_global=False)
@@ -61,6 +61,9 @@ if not prop.exists():prop=r.parents[1]/'assets/emitter_carbine.glb'
 obs=imp(prop);place(obs,Matrix.Diagonal((.83,1,.85,1)));foreground.extend(obs)
 folder=r.parents[1]/'unity/Assets/Transfer'
 output=r/'arena-wardrobe-cup.png'
+preset=os.environ.get('COPPER_ART_LIGHT','original')
+if preset not in ('original','daylight'): raise ValueError('Unknown lighting preset')
+if preset=='daylight': output=r/'arena-wardrobe-daylight.png'
 C=Matrix(((-1,0,0),(0,0,-1),(0,1,0))).to_4x4()
 obs=imp(folder/'CopperCrossingWorld.gltf')
 # Unity's reference camera pose and first-person local transform.
@@ -117,4 +120,16 @@ fill=bpy.context.object;fill.rotation_euler=(cam_pos+cam_fwd-fill.location).to_t
 scene.render.engine='CYCLES';scene.cycles.samples=16;scene.cycles.use_denoising=False
 scene.render.resolution_x=1280;scene.render.resolution_y=576;scene.render.resolution_percentage=100
 scene.render.image_settings.file_format='PNG';scene.render.filepath=str(output.resolve())
-scene.view_settings.view_transform='AgX';bpy.ops.render.render(write_still=True)
+scene.view_settings.view_transform='AgX'
+if preset=='daylight':
+    # Clearer warm afternoon key, bright sky bounce and restrained contrast.
+    # This is an offline art comparison of lighting only, not a Unity performance test.
+    bg.inputs[1].default_value=1.05
+    sun.data.energy=2.8
+    sun.data.color=(1,.92,.82)
+    sun.data.angle=math.radians(4)
+    fill.data.energy=48
+    scene.view_settings.exposure=.35
+    scene.cycles.samples=32
+    scene.cycles.use_denoising=False
+bpy.ops.render.render(write_still=True)

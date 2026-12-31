@@ -25,3 +25,10 @@ blender -b -P tools/art-workbench/arena_study.py -- "$PWD/tools/art-workbench"
 blender -b -P tools/art-workbench/wardrobe_study.py -- "$PWD/tools/art-workbench"
 blender -b -P tools/art-workbench/arena_wardrobe.py -- "$PWD/tools/art-workbench"
 ```
+
+## Daylight comparison (offline)
+Run the same map, poses and camera with the optional lighting preset:
+```sh
+COPPER_ART_LIGHT=daylight blender -b -P tools/art-workbench/arena_wardrobe.py -- "$PWD/tools/art-workbench"
+```
+The standalone lighting experiment increases sky fill, uses a softer warmer key and modest exposure. Both renders are 1280x576. On the lower-left half of the same view (rows 37%-100%, columns 0%-50%), median display luma rose from 0.183 to 0.273; the fraction below 0.15 fell from 40.6% to 24.8%. Luma here is display-encoded RGB weighted by 0.2126/0.7152/0.0722, not a physical lighting measurement. The art test makes the street and blue character easier to read without changing geometry or poses. The hand silhouette still fails the visual acceptance gate; this is not a new game build or engine-level visual validation. Blender's local build lacks OpenImageDenoise, so the repeatable preset uses 32 CPU samples without denoising. No production settings, runtime files, or Unity quota changed.
