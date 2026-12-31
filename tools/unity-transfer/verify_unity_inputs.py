@@ -1,5 +1,5 @@
 """Static project and converted asset preflight; does not claim Unity compilation."""
-import json, pathlib, sys, struct
+import json, pathlib, sys, struct, math
 root=pathlib.Path(sys.argv[1]).resolve()
 unity=root/'unity'
 dep=json.loads((unity/'Packages/manifest.json').read_text())['dependencies']
@@ -42,6 +42,47 @@ for mat in hand['materials']:
         assert data[:8]==b'\x89PNG\r\n\x1a\n' and struct.unpack_from('>II',data,16)==(1024,1024)
 assert all('TEXCOORD_0' in primitive['attributes'] for mesh in hand['meshes'] for primitive in mesh['primitives'])
 print('UNITY_FOREARM_TEXTILE_VERIFIED 3')
+# Compare each authored primitive to the credited source. Glove/cuff pose
+# vertices and all indices remain byte-identical; only sleeve positions/normals
+# are edited. Verify bounded deformation and no collapsed triangles.
+source=(root/'assets/view_arms.glb').read_bytes()
+source_len=struct.unpack_from('<I',source,12)[0]
+original=json.loads(source[20:20+source_len])
+original_raw=source[28+source_len:]
+render_raw=(t/'FictionalProps/view_arms_v3_ao.bin').read_bytes()
+def read_accessor(doc,raw,idx):
+    a=doc['accessors'][idx];v=doc['bufferViews'][a['bufferView']]
+    fmt={5126:'f',5123:'H',5125:'I'}[a['componentType']]
+    count={'SCALAR':1,'VEC3':3}[a['type']]
+    stride=struct.calcsize('<'+fmt*count)
+    off=v.get('byteOffset',0)+a.get('byteOffset',0)
+    return list(struct.iter_unpack('<'+fmt*count,raw[off:off+a['count']*stride]))
+def area(a,b,c):
+    x=[b[i]-a[i] for i in range(3)];y=[c[i]-a[i] for i in range(3)]
+    return math.sqrt(sum((x[(i+1)%3]*y[(i+2)%3]-x[(i+2)%3]*y[(i+1)%3])**2 for i in range(3)))
+changed=0
+for m0,m1 in zip(original['meshes'],hand['meshes']):
+    for p0,p1 in zip(m0['primitives'],m1['primitives']):
+        label=original['materials'][p0['material']]['name']
+        old=read_accessor(original,original_raw,p0['attributes']['POSITION'])
+        new=read_accessor(hand,render_raw,p1['attributes']['POSITION'])
+        normals=read_accessor(hand,render_raw,p1['attributes']['NORMAL'])
+        i0=read_accessor(original,original_raw,p0['indices']);i1=read_accessor(hand,render_raw,p1['indices'])
+        assert i0==i1 and len(old)==len(new)==len(normals)
+        assert all(math.isfinite(v) for row in new+normals for v in row)
+        assert all(abs(sum(v*v for v in q)-1)<.01 for q in normals)
+        if label!='Slate ripstop':assert new==old
+        else:
+            assert max(math.dist(a,b) for a,b in zip(old,new))<.32
+            assert sum(math.dist(a,b)>1e-5 for a,b in zip(old,new))>150
+            changed+=sum(math.dist(a,b)>1e-5 for a,b in zip(old,new))
+            for k in range(0,len(i0),3):
+                a,b,c=(x[0] for x in i0[k:k+3])
+                a0=area(old[a],old[b],old[c]);a1=area(new[a],new[b],new[c])
+                if a0>1e-7:assert .37<a1/a0<2.0,(a0,a1)
+assert changed>350
+print('UNITY_HAND_SILHOUETTE_VERIFIED',changed,'continuous_gloves=true triangles_unchanged=true')
+
 
 for sex in 'mf':
     detail=json.loads((t/'Characters'/f'ranger_{sex}.gltf').read_text())

@@ -140,29 +140,8 @@ for p in props:
     assert before==json.dumps([j[k] for k in ('meshes','accessors','bufferViews','buffers','nodes')],sort_keys=True)
     save(p,j)
 print('UNITY_DECORATIVE_FINISH_PASS 5 variants geometry_unchanged=true')
-p=transfer/'FictionalProps/view_arms_v3_ao.gltf';j=load(p)
-from forearm_textile import bake
-before=json.dumps([j[k] for k in ('meshes','accessors','bufferViews','buffers','nodes')],sort_keys=True)
-folder=p.parent/(p.stem+'_textures')
-folder.mkdir(exist_ok=True)
-bake(folder/'forearm_textile_color.png',folder/'forearm_textile_normal.png')
-albedo=texture(j,p,folder/'forearm_textile_color.png','forearm_textile_color.png')
-relief=texture(j,p,folder/'forearm_textile_normal.png','forearm_textile_normal.png')
-# The real source mesh already has separate glove, sleeve and cuff surfaces.
-# Use original subdued slate/charcoal/cognac textile colors, distinct from
-# the shiny field finish. All six existing material primitives share one atlas.
-for name,factor,roughness,detail in [
-    ('Slate ripstop',[.104,.175,.192,1],.86,.85),
-    ('Graphite glove',[.077,.071,.066,1],.91,.54),
-    ('Cuff webbing',[.091,.134,.142,1],.83,.77),
-]:
-    m=material(j,name);pbr=m['pbrMetallicRoughness']
-    pbr['baseColorTexture']={'index':albedo}
-    pbr['baseColorFactor']=factor;pbr['roughnessFactor']=roughness
-    m['normalTexture']={'index':relief,'scale':detail}
-assert before==json.dumps([j[k] for k in ('meshes','accessors','bufferViews','buffers','nodes')],sort_keys=True)
-save(p,j)
-print('UNITY_FOREARM_TEXTILE_PASS 3 materials geometry_unchanged=true')
+from prepare_forearm_textures import polish_arm
+polish_arm(transfer)
 for sex in 'mf':
     p=transfer/'Characters'/f'ranger_{sex}.gltf';j=load(p)
     base=base_path(j,p,j['materials'][0])

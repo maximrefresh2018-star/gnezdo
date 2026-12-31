@@ -19,6 +19,18 @@ public static class CopperCrossingEditorChecks
         if(clear<8)throw new InvalidOperationException("One or more spawn positions intersect collision geometry: "+clear);
         foreach(var actor in match.bots){if(actor.ready.length<=0||actor.walk.length<=0||actor.stride.length<=0||actor.ready.legacy||actor.walk.legacy||actor.stride.legacy)throw new InvalidOperationException("Invalid animator clip");}
         if(CopperCrossingMatch.OwnerFor(2,2)!=-1||CopperCrossingMatch.OwnerFor(0,0)!=-1||CopperCrossingMatch.OwnerFor(4,0)!=0||CopperCrossingMatch.OwnerFor(0,4)!=1)throw new InvalidOperationException("Control point rules invalid");
+        var dust=match.GetComponentsInChildren<ParticleSystem>(true);
+        int particleBudget=0;
+        foreach(var system in dust)
+        {
+            particleBudget+=system.main.maxParticles;
+            var renderer=system.GetComponent<ParticleSystemRenderer>();
+            if(!renderer||!renderer.sharedMaterial||renderer.sharedMaterial.shader.name!="CopperCrossing/AmbientDust"||
+               system.collision.enabled||system.lights.enabled)
+                throw new InvalidOperationException("Ambient dust must remain lightweight and decorative");
+        }
+        if(dust.Length!=3||particleBudget!=108)throw new InvalidOperationException("Ambient particle budget changed");
+        Debug.Log($"UNITY_MOTES_EDITOR_CHECKS_PASS emitters={dust.Length} max_particles={particleBudget}");
         Debug.Log($"UNITY_MATCH_EDITOR_CHECKS_PASS connected={seen.Count} clear_spawns={clear} animated_bots={match.bots.Length} control_rules=4");
     }
 }

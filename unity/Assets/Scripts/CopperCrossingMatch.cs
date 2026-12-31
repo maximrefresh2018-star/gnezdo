@@ -47,7 +47,9 @@ public sealed class CopperCrossingMatch : MonoBehaviour
     int moveFinger=-1, lookFinger=-1;
     Vector2 moveStart,moveNow,lookDelta;
     bool aiming,fireHeld;
-    Vector3 baseForeground;
+    Vector3 baseForeground,modelBob;
+    Quaternion baseForegroundRotation;
+    float gaitBlend,eyeBob;
     public static Vector3 Planar(Vector3 v) => new Vector3(v.x,0,v.z);
     public static int ScoreFor(int team,int blue,int orange) => team==0?blue:orange;
     public static int OwnerFor(int blue,int orange) => blue>0&&orange==0?0:orange>0&&blue==0?1:-1;
@@ -72,6 +74,7 @@ public sealed class CopperCrossingMatch : MonoBehaviour
         foreach(var a in roster)a.Initialize(this);
         sound=gameObject.AddComponent<AudioSource>();sound.playOnAwake=false;sound.spatialBlend=0;
         baseForeground=foreground.transform.localPosition;
+        baseForegroundRotation=foreground.transform.localRotation;
         SkinIndex=Mathf.Clamp(PlayerPrefs.GetInt("cc_skin",0),0,Mathf.Max(0,skins.Length-1));
         Sensitivity=Mathf.Clamp(PlayerPrefs.GetFloat("cc_sensitivity",.9f),.45f,1.8f);
         AutoPulse=PlayerPrefs.GetInt("cc_auto",1)!=0;Quality=Mathf.Clamp(PlayerPrefs.GetInt("cc_quality",1),0,2);
@@ -85,7 +88,7 @@ public sealed class CopperCrossingMatch : MonoBehaviour
         ObjectiveMode=objective;BlueScore=OrangeScore=0;Remaining=RoundTime;Control=-1;scoreClock=clock=0;
         InMatch=true;Paused=Finished=false;Ammo=27;Reserve=95;Meds=3;reloadLeft=nextPulse=0;
         foreach(var a in roster)Respawn(a);
-        yaw=180;pitch=0;aiming=false;aimBlend=0;moveFinger=lookFinger=-1;
+        yaw=180;pitch=0;aiming=false;aimBlend=0;stepTime=0;gaitBlend=eyeBob=0;modelBob=Vector3.zero;moveFinger=lookFinger=-1;
         if(objectiveRing){objectiveRing.enabled=objective;objectiveRing.material.SetColor("_BaseColor",Color.white);}
         UpdateCamera(0);hud.ShowMatch();HudChanged?.Invoke();
     }
@@ -165,10 +168,24 @@ public sealed class CopperCrossingMatch : MonoBehaviour
     void UpdateCamera(float dt)
     {
         if(!Player)return;
-        stepTime+=Player.Speed*dt*3.1f;float bob=Mathf.Min(1,Player.Speed/4.65f);
-        playerCamera.transform.SetPositionAndRotation(Player.transform.position+Vector3.up*(1.70f+Mathf.Sin(stepTime*2f)*.018f*bob),Quaternion.Euler(pitch,yaw,0));
+        // Cosmetic only: match the walking/running cycle to travelled distance.
+        // On stopping, the camera and complete foreground settle instead of
+        // freezing at an arbitrary oscillation phase. Aim tracking stays direct.
+        float speed=Player.Speed,run=Mathf.Clamp01(speed/4.65f);
+        float blend=dt>0?1-Mathf.Exp(-12f*dt):1;
+        gaitBlend=Mathf.Lerp(gaitBlend,run,blend);
+        float stride=Mathf.Lerp(1.35f,3.2f,run);
+        stepTime=Mathf.Repeat(stepTime+speed*dt*2f*Mathf.PI/stride,2f*Mathf.PI);
+        float eyeGoal=(Mathf.Cos(stepTime*2f)-.15f)*.012f*gaitBlend;
+        eyeBob=Mathf.Lerp(eyeBob,eyeGoal,blend);
+        playerCamera.transform.SetPositionAndRotation(Player.transform.position+Vector3.up*(1.70f+eyeBob),Quaternion.Euler(pitch,yaw,0));
         aimBlend=Mathf.MoveTowards(aimBlend,aiming?1:0,dt*6.5f);playerCamera.fieldOfView=Mathf.Lerp(60,47,aimBlend);
-        foreground.transform.localPosition=baseForeground+new Vector3(-.34f*aimBlend+Mathf.Sin(stepTime)*.014f*bob,Mathf.Sin(stepTime*2f)*.014f*bob,0);
+        float motion=gaitBlend*(1-.82f*aimBlend);
+        Vector3 targetBob=new Vector3(Mathf.Sin(stepTime)*.016f,-Mathf.Cos(stepTime*2f)*.011f,Mathf.Sin(stepTime*2f)*.008f)*motion;
+        modelBob=Vector3.Lerp(modelBob,targetBob,blend);
+        foreground.transform.localPosition=baseForeground+new Vector3(-.34f*aimBlend,0,0)+modelBob;
+        var settle=Quaternion.Euler(Mathf.Sin(stepTime*2f)*.32f*motion,Mathf.Sin(stepTime)*.22f*motion,Mathf.Sin(stepTime)*.55f*motion);
+        foreground.transform.localRotation=Quaternion.Slerp(foreground.transform.localRotation,baseForegroundRotation*settle,blend);
         foreground.SetActive(Player.Alive);
     }
     void UpdateControl(float dt)

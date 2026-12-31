@@ -155,6 +155,7 @@ public static class CopperCrossingScene
             obj.isStatic=true;
         }
         Environment(root.transform,metadata);
+        AddAtmosphericMotes(root.transform);
         AddSaloonCurtains(root.transform,meshes);
         AddHotelBanners(root.transform);
         var positions = new[] {
@@ -180,14 +181,14 @@ public static class CopperCrossingScene
         // Only the fictional game-art objects and the original hand mesh, never primitives.
         var foreground=new GameObject("First person visual composition");
         foreground.transform.SetParent(camera.transform,false);
-        foreground.transform.localPosition = new Vector3(.40f,-.22f,.92f);
-        foreground.transform.localRotation = Quaternion.Euler(0,-17,0);
+        foreground.transform.localPosition = new Vector3(.39f,-.23f,.84f);
+        foreground.transform.localRotation = Quaternion.Euler(0,-16,0);
         foreach(string name in new[]{"emitter_carbine_v3_ao.gltf","view_arms_v3_ao.gltf"})
         {
             var obj=Model("FictionalProps/"+name,foreground.transform,name);
             obj.transform.localPosition=new Vector3(0,0,.08f);
             obj.transform.localRotation=Quaternion.identity;
-            obj.transform.localScale=Vector3.one*.84f;
+            obj.transform.localScale=Vector3.one*.88f;
             foreach(var renderer in obj.GetComponentsInChildren<Renderer>(true))
             {
                 renderer.shadowCastingMode=ShadowCastingMode.Off;
@@ -367,6 +368,44 @@ public static class CopperCrossingScene
         obj.AddComponent<MeshFilter>().sharedMesh=mesh;
         var render=obj.AddComponent<MeshRenderer>();render.sharedMaterial=SaveMaterial("TownBanners.mat",material);render.shadowCastingMode=ShadowCastingMode.Off;render.receiveShadows=true;
         Debug.Log($"UNITY_TOWN_BANNER_ART_READY 3 vertices={verts.Count}");
+    }
+
+    // Three small, world-anchored dust volumes in sunlit circulation areas.
+    // 108 quads total maximum; no lights, collisions, per-frame allocations
+    // or post-process effects. Particle size stays below a few screen pixels.
+    static void AddAtmosphericMotes(Transform root)
+    {
+        var shader=Shader.Find("CopperCrossing/AmbientDust");
+        if(!shader)throw new InvalidDataException("Missing ambient dust shader");
+        var material=SaveMaterial("FrontierDust.mat",new Material(shader));
+        Vector3[] centers={new Vector3(0,1.3f,4.0f),new Vector3(-8.5f,1.4f,1.0f),new Vector3(9.5f,1.4f,-7.0f)};
+        for(int i=0;i<centers.Length;i++)
+        {
+            var obj=new GameObject("Sunlit dust motes "+i);
+            obj.transform.SetParent(root,false);obj.transform.localPosition=centers[i];
+            var ps=obj.AddComponent<ParticleSystem>();ps.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main=ps.main;main.loop=true;main.prewarm=true;main.duration=8;
+            main.simulationSpace=ParticleSystemSimulationSpace.World;
+            main.startLifetime=new ParticleSystem.MinMaxCurve(4.5f,7.0f);
+            main.startSpeed=new ParticleSystem.MinMaxCurve(.025f,.075f);
+            main.startSize=new ParticleSystem.MinMaxCurve(.018f,.047f);
+            main.startColor=new ParticleSystem.MinMaxGradient(new Color(.96f,.80f,.58f,.28f),new Color(.83f,.88f,.95f,.50f));
+            main.maxParticles=36;main.playOnAwake=true;
+            var emission=ps.emission;emission.rateOverTime=6;
+            var shape=ps.shape;shape.shapeType=ParticleSystemShapeType.Box;shape.scale=new Vector3(8,2.4f,8);
+            var motion=ps.velocityOverLifetime;motion.enabled=true;motion.space=ParticleSystemSimulationSpace.World;
+            motion.x=new ParticleSystem.MinMaxCurve(.035f,.09f);motion.y=new ParticleSystem.MinMaxCurve(.015f,.04f);
+            motion.z=new ParticleSystem.MinMaxCurve(-.03f,.025f);
+            var life=ps.colorOverLifetime;life.enabled=true;var gradient=new Gradient();
+            gradient.SetKeys(new[]{new GradientColorKey(Color.white,0),new GradientColorKey(Color.white,1)},
+                new[]{new GradientAlphaKey(0,0),new GradientAlphaKey(1,.22f),new GradientAlphaKey(.85f,.73f),new GradientAlphaKey(0,1)});
+            life.color=new ParticleSystem.MinMaxGradient(gradient);
+            var renderer=obj.GetComponent<ParticleSystemRenderer>();
+            renderer.sharedMaterial=material;renderer.renderMode=ParticleSystemRenderMode.Billboard;
+            renderer.shadowCastingMode=ShadowCastingMode.Off;renderer.receiveShadows=false;
+            ps.useAutoRandomSeed=false;ps.randomSeed=(uint)(382+i*17);ps.Play();
+        }
+        Debug.Log("UNITY_AMBIENT_MOTES_READY 3 max=108 soft_alpha=true");
     }
 
     static void Environment(Transform root, Metadata data)

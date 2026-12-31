@@ -42,6 +42,16 @@ def bake(color_path, normal_path):
                 ridge=math.exp(-(ds/.0048)**2)
                 stitch=math.exp(-((ds-.007)/.0019)**2)*(1 if int(v*280)%3!=0 else .22)
                 wrinkle=math.sin(along*108+5.0*u)*math.exp(-max(0,along)*6)
+                # Uneven crosswise folds around the wrist and elbow.
+                # Broad highlights and narrow occluded creases read as fabric
+                # at mobile screen size, unlike subpixel-only weave.
+                drift=.018*math.sin(15*u+along*22)+.008*math.cos(27*u)
+                folds=0.
+                for center,weight in ((.086,.95),(.132,.67),(.208,.82),(.267,.60)):
+                    d=along-center-drift
+                    folds+=weight*(math.exp(-((d+.008)/.012)**2)-.82*math.exp(-((d-.004)/.007)**2))
+                tone+=22*folds
+                height+=.26*folds
                 # A broad woven wrist band follows each island near the
                 # cuff. Two softly embossed seam rows catch light in closeup.
                 band=math.exp(-((along-.048)/.022)**4)
@@ -54,7 +64,7 @@ def bake(color_path, normal_path):
                 grain=.35*math.cos(x*.94+y*.71)+.3*math.sin(x*.63-y*.28)
                 tone+=5*grain
                 height+=.035*grain
-            gray=max(108,min(233,round(tone)))
+            gray=max(82,min(239,round(tone)))
             colors.extend((gray,gray,gray));heights.append(height)
     normals=bytearray()
     for y in range(SIZE):
