@@ -1,9 +1,11 @@
 """Bake the neutral character-only pose into bind pose before interchange."""
-import bpy,sys
+import bpy,sys,os
 from pathlib import Path
 from mathutils import Vector
 r=Path(sys.argv[-1])
-bpy.ops.wm.open_mainfile(filepath=str(r/'character-arm-neutral.blend'))
+variant=os.environ.get('COPPER_CHARACTER_VARIANT','arm')
+if variant not in ('arm','full'):raise ValueError('Unknown character variant')
+bpy.ops.wm.open_mainfile(filepath=str(r/f'character-{variant}-neutral.blend'))
 s=bpy.data.objects['CharacterSleevesRig']
 rigs=[s]+[bpy.data.objects['CharacterGloveRig_'+side] for side in 'LR']
 links=[]
@@ -42,4 +44,4 @@ bpy.ops.object.select_all(action='DESELECT')
 for o in bpy.data.objects:
     if o in rigs or (o.type=='MESH' and ('mesh_Glove_' in o.name or 'Tailored wrist cuff' in o.name or any(m.type=='ARMATURE' and m.object==s for m in o.modifiers))):
         o.select_set(True)
-bpy.ops.export_scene.gltf(filepath=str(r/'character-arm-bind.glb'),export_format='GLB',use_selection=True,export_animations=False,export_all_influences=False,export_apply=True)
+bpy.ops.export_scene.gltf(filepath=str(r/f'character-{variant}-bind.glb'),export_format='GLB',use_selection=True,export_animations=False,export_all_influences=False,export_apply=True)

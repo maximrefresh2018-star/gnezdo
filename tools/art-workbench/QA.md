@@ -63,3 +63,12 @@ Verified output: CHARACTER_ENGINE_PASS skeleton=78 samples=49 wrist_gap_m=0.0000
 
 ## 12:07 character pose review
 At the user's request, `character_prop_visual_study.py` combines the revised character art with the existing original fictional game-art prop in the empty studio. Run after generating cuff maps and the pinned hand variants and original transfer. No map loaded or changed; no new prop geometry or functionality, no Unity build. The new connection still passed 25 neutral-elbow samples (max wrist gap 0.00000458 m) prior to the studio composition. The rendered first-person and side views were delivered as work-in-progress on explicit request. The hands are now attached to the character's joints, but the right hand is still largely obscured and the composition has not passed the artistic gate. These are Blender art previews, not gameplay screenshots.
+
+## 12:16 full character instead of detached arm silhouettes
+The user rejected the cut-off shoulders and overlapping hand art in the studio previews. `character_full_study.py` preserves the full original skinned torso and shoulders; the only geometry removed is the original hand region at both distal sleeve ends, using bmesh deform weights rather than stale vertex indices. The first attempt failed to trim the right original hand; fixed the selection after the left cut, and both cuts now report intersections (118, 111). The full character rendered from front, side and close-up, no detached shoulders or duplicate original hand visible. Cuffs remain separate fabric surfaces, with minor shaping polish still needed.
+```sh
+blender -b -P tools/art-workbench/character_full_study.py -- "$PWD/tools/art-workbench"
+COPPER_CHARACTER_VARIANT=full blender -b -P tools/art-workbench/finalize_character_arm.py -- "$PWD/tools/art-workbench"
+```
+The resulting full character bind-pose GLB passed the same Godot loader/motion test: 78 joints, 49 samples, max wrist gap 0.000004522 m, cuff gap 0, independent fingertip motion 0.020245 m. Neutral art, not a Unity gameplay-ready animation or APK.
+The user also rejected the chunky original decorative game-art shape. All four existing variants were viewed and rejected as too similar. `frontier_art_concept.py` is an alternative exterior-only original digital game prop experiment with baked surface maps and a distinct rear silhouette. Both studio variants remained too simple compared with the supplied Guns of Boom visual reference; don't treat as the approved design. No map changes, no gameplay logic changes, no Unity build or quota consumed.
