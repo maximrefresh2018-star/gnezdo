@@ -13,7 +13,18 @@ def place(obs,M):
 def mat(name,c,rough=.8):
  m=bpy.data.materials.new(name);m.use_nodes=True;p=m.node_tree.nodes.get('Principled BSDF');p.inputs['Base Color'].default_value=(*c,1);p.inputs['Roughness'].default_value=rough
  noise=m.node_tree.nodes.new('ShaderNodeTexNoise');noise.inputs['Scale'].default_value=210;noise.inputs['Detail'].default_value=2.6;b=m.node_tree.nodes.new('ShaderNodeBump');b.inputs['Strength'].default_value=.23;b.inputs['Distance'].default_value=.0008;m.node_tree.links.new(noise.outputs['Fac'],b.inputs['Height']);m.node_tree.links.new(b.outputs['Normal'],p.inputs['Normal']);return m
-cloth=mat('Olive field twill',(.12,.148,.104));cuff=mat('Dark rib trim',(.035,.039,.043));seam=mat('Warm reinforced seam',(.09,.105,.07));
+cloth=mat('Olive field twill',(.12,.148,.104));seam=mat('Warm reinforced seam',(.09,.105,.07))
+# Exportable baked textures preserve real textile detail in the game asset.
+cuff=bpy.data.materials.new('Woven graphite cuff');cuff.use_nodes=True
+nodes=cuff.node_tree.nodes;links=cuff.node_tree.links;bsdf=nodes.get('Principled BSDF')
+def cuff_tex(name,linear=False):
+    image=bpy.data.images.load(str(r/'hands'/name),check_existing=True)
+    if linear:image.colorspace_settings.name='Non-Color'
+    node=nodes.new('ShaderNodeTexImage');node.image=image;node.extension='REPEAT';return node
+col=cuff_tex('character_cuff_color.png');links.new(col.outputs['Color'],bsdf.inputs['Base Color'])
+nor=cuff_tex('character_cuff_normal.png',True);normal=nodes.new('ShaderNodeNormalMap');normal.inputs['Strength'].default_value=.55;links.new(nor.outputs['Color'],normal.inputs['Color']);links.new(normal.outputs['Normal'],bsdf.inputs['Normal'])
+orm=cuff_tex('character_cuff_orm.png',True);rgb=nodes.new('ShaderNodeSeparateColor');links.new(orm.outputs['Color'],rgb.inputs['Color']);links.new(rgb.outputs['Green'],bsdf.inputs['Roughness']);links.new(rgb.outputs['Blue'],bsdf.inputs['Metallic'])
+
 # Tailored sleeves follow human forearm proportions, with separately modeled cuffs,
 # fabric fold ridges and asymmetric seam shadows, not the rejected static tube mesh.
 # Use the actual character's authored garment mesh and UV atlas, rather than a generated sleeve profile.
@@ -119,6 +130,16 @@ def connect_arm(side,pose,shoulder,upper_direction,forearm_direction,palm):
     mesh=bpy.data.meshes.new('Ribbed cuff '+side);mesh.from_pydata(verts,[],faces);mesh.update()
     obj=bpy.data.objects.new('Tailored wrist cuff '+side,mesh);scene.collection.objects.link(obj)
     mesh.materials.append(cuff)
+    uv=mesh.uv_layers.new(name='Cuff textile UV')
+    # Continuous circumferential UV across the wrap seam.
+    for poly in mesh.polygons:
+        seam_face=any(mesh.loops[li].vertex_index%N==N-1 for li in poly.loop_indices)
+        for li in poly.loop_indices:
+            vi=mesh.loops[li].vertex_index;u=(vi%N)/N
+            if seam_face and vi%N==0:u=1
+            v=vi//N/(len(rings)-1)
+            uv.data[li].uv=(u,v)
+
     for p in mesh.polygons:p.use_smooth=True
     # Attach both independent meshes to the character rig. They keep the
     # neutral pose and follow the existing armature when it moves.

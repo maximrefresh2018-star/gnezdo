@@ -37,3 +37,9 @@ for pos,power,size in [((.45,-1,1.3),130,1.6),((-1,-.15,.45),90,1.3),((.2,.9,.8)
     bpy.ops.object.light_add(type='AREA',location=pos);o=bpy.context.object;o.rotation_euler=(-o.location).to_track_quat('-Z','Y').to_euler();o.data.energy=power;o.data.size=size
 bpy.ops.object.camera_add(location=(1.6,-.55,.3));cam=bpy.context.object;cam.data.type='ORTHO';cam.data.ortho_scale=1.12;cam.rotation_euler=(Vector((0,.06,.025))-cam.location).to_track_quat('-Z','Y').to_euler();scene.camera=cam
 scene.render.engine='CYCLES';scene.cycles.samples=20;scene.cycles.use_denoising=False;scene.render.resolution_x=1000;scene.render.resolution_y=680;scene.render.resolution_percentage=100;scene.view_settings.view_transform='AgX';scene.render.filepath=str(r/'character-arm-roundtrip.png');bpy.ops.render.render(write_still=True)
+# First-person neutral silhouette check. The camera deliberately excludes
+# the cut shoulder ends. No map, HUD, prop, or match simulation is loaded.
+cam.data.type='PERSP';cam.data.sensor_fit='VERTICAL';cam.data.angle_y=math.radians(60)
+cam.location=(0,.24,.34);cam.rotation_euler=Vector((0,-1,-.38)).to_track_quat('-Z','Y').to_euler()
+scene.render.resolution_x=1280;scene.render.resolution_y=576
+scene.render.filepath=str(r/'character-arm-firstperson.png');bpy.ops.render.render(write_still=True)

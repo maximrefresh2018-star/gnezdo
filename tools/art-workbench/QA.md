@@ -39,9 +39,24 @@ The user's 10:05 instruction freezes the map and lighting: this work touches cha
 ```sh
 python tools/art-workbench/download_hands.py
 python tools/art-workbench/prepare_hands.py
+python tools/art-workbench/generate_cuff_texture.py
 blender -b -P tools/art-workbench/character_arm_study.py -- "$PWD/tools/art-workbench"
 blender -b -P tools/art-workbench/finalize_character_arm.py -- "$PWD/tools/art-workbench"
 blender -b -P tools/art-workbench/verify_character_arm.py -- "$PWD/tools/art-workbench"
 ```
 
 The editable study saves a packed blend, the finalizer makes the displayed neutral pose the bind pose and exports a rigged GLB. This is necessary because direct export of the posed nested rig displaced the gloves on reimport (a mixed-scale and bind-pose mismatch); direct export is deliberately excluded. Reimport of the final 3-armature GLB passed 25 neutral-elbow motion samples, worst wrist joint separation 0.00000723 m, worst forearm length error 0.000000119 m. Both 26-bone glove rigs and cuffs remained parented to the intended joints. Reimported geometry was also visually rendered. This verifies wrist attachment, not final anatomy or contact with any prop, and not a Unity build. The current character art is not integrated into gameplay; no map, production source, APK, or Unity quota was changed. Do not treat the neutral render as a screenshot of gameplay.
+
+## Character textile and engine verification (11:48)
+The character-only art now uses baked original 512×512 color, normal and roughness maps for the knitted cuffs; the UVs wrap continuously around both wrists. Run the new texture generator before the three Blender steps above:
+```sh
+python tools/art-workbench/generate_cuff_texture.py
+```
+After finalizing the bind pose, `verify_character_arm.py` now also renders a neutral first-person view on an empty studio background. This is a character-only perspective check, not a match screenshot. The final GLB was imported by Godot's actual headless glTF runtime loader in a temporary empty project, which merged the 3 nested rigs into a 78-bone skeleton with both cuff attachments. The glove and cuff color/normal maps and cuff roughness survive engine import. To reproduce:
+```sh
+mkdir -p /tmp/copper-character-engine
+printf 'config_version=5\n[application]\nconfig/name="Character Art Validation"\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n' >/tmp/copper-character-engine/project.godot
+cp tools/art-workbench/check_character_engine.gd /tmp/copper-character-engine/check.gd
+XDG_DATA_HOME=/tmp/copper-character-data XDG_CACHE_HOME=/tmp/copper-character-cache XDG_CONFIG_HOME=/tmp/copper-character-config godot --headless --path /tmp/copper-character-engine --script check.gd -- "$PWD/tools/art-workbench/character-arm-bind.glb"
+```
+Verified output: CHARACTER_ENGINE_PASS skeleton=78 samples=49 wrist_gap_m=0.00000720087064 cuff_gap_m=0.0 fingertip_motion_m=0.0202452596277. Finger movement is isolated from arm movement in the test. This is a compatibility check, not Unity gameplay or device FPS. No map, props, production settings, or APK changes. The neutral first-person render is improved anatomically, but no final character gameplay pose is yet approved.
